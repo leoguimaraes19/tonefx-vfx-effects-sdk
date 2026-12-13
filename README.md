@@ -58,8 +58,7 @@ A target must not carry the manufacturer's firmware, code or tables. Pull reques
 
 - [Getting started](docs/getting-started.md): toolchain and the commands
 - [Writing an effect](docs/authoring.md)
-- [Publishing, and what the SDK may do in your name](docs/publishing.md)
-- [Using the SDK from fx-studio or another program](docs/fx-studio-integration.md)
+- [Publishing to ToneFX Hub](docs/publishing.md)
 - [AGENT.md](AGENT.md): the guide for AI agents
 
 The contract behind it is the [VFX specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec), pinned in

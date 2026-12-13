@@ -1,4 +1,4 @@
-# Publishing
+# Publishing to ToneFX Hub
 
 ```sh
 vfx-sdk preview soft-drive                   # listen first: what you heard is what the listing plays
