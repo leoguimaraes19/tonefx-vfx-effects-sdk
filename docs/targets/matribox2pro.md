@@ -15,3 +15,8 @@ the block emulator of waveod are inside the SDK. **Emulator:** `[emu]`; it runs 
 **Proof: build and emulator only. Nothing was written to a pedal,** and you cannot install these effects on one yet: the
 VFX protocol for waveod is not part of a published waveod release. `vfx-sdk install` does not cover this target, and the
 marketplace does not distribute it yet.
+
+## Tempo sync
+
+See [authoring](../authoring.md#tempo-sync) for the general rule. The index of the figure is the convention of waveod's
+own blocks. Not checked on a pedal with an effect built by this SDK.

@@ -17,6 +17,46 @@ The complete reference is [`src/spec/include/vfx_effect.h`](../src/spec/include/
 Audio is stereo, interleaved, full scale 1.0, processed in place, at most 64 frames per call. Smooth the knobs over the
 block, or turning them clicks. Names: effect up to 15 characters (what pedals show), knob and category up to 11.
 
+## Tempo sync
+
+A Rate or Time knob can follow the pedal's tempo while a switch is on. Declare the link on the knob:
+
+```c
+enum { K_RATE, K_SYNC };
+static const struct vfx_param params[] = {
+    { .name = "Rate", .min = 0.2f, .max = 12.0f, .step = 0.1f, .def = 4.0f, .unit = VFX_HZ,
+      .flags = VFX_TEMPO_SYNCED, .sync_param = K_SYNC },
+    { .name = "Sync", .min = 0, .max = 1, .step = 1, .def = 0, .flags = VFX_SWITCH, .options = "Off\0On\0" },
+};
+```
+
+**The host does not convert the value: the effect does.** `io->beat_ms` is the beat, and while the switch is on the
+synced knob does not hold Hz or ms: it holds the index of a note figure.
+
+| Index | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Figure | 1/1 | 1/2 | 1/2 dotted | 1/2 triplet | 1/4 | 1/4 dotted | 1/4 triplet | 1/8 | 1/8 dotted | 1/8 triplet | 1/16 |
+| Beats | 4 | 2 | 3 | 4/3 | 1 | 3/2 | 2/3 | 1/2 | 3/4 | 1/3 | 1/4 |
+
+```c
+static const float beats[11] = { 4.0f, 2.0f, 3.0f, 4.0f / 3.0f, 1.0f, 1.5f, 2.0f / 3.0f, 0.5f, 0.75f, 1.0f / 3.0f, 0.25f };
+
+float hz = io->knobs[K_RATE];
+if (io->knobs[K_SYNC] >= 0.5f) {
+    int i = (int)vfx_clampf(io->knobs[K_RATE] + 0.5f, 0.0f, 10.0f);
+    hz = 1000.0f / vfx_maxf((float)io->beat_ms * beats[i], 1.0f);     /* a delay takes the period, in ms */
+}
+```
+
+- Clamp the index, and the result to what the effect can do (a long figure at a slow tempo may not fit a delay line).
+- This sets the period only. The effect is not told where the beat falls, so it cannot lock its phase to it.
+- A pedal that drops the switch (fewer knobs, or `"hidden": true`) drops the link: the knob is then a plain one.
+- **Pedals differ**: read "Tempo sync" in [targets](targets/) before relying on it.
+- `vfx-sdk check` and `test` run at the defaults and at the extremes, not at each figure. With the switch off by
+  default, listen to it with `vfx-sdk preview <name> --set Sync=1 --set Rate=7` (the beat is 500 ms).
+
+The table is the one of the delays and modulations of [waveod](https://github.com/zxmarcos/waveod).
+
 ## The manifest
 
 ```json

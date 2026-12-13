@@ -11,3 +11,8 @@ Experimental. Add `"pocketmaster": {}` to a manifest's `targets` to build for it
 
 **Toolchain:** Zig. **No emulator in the SDK yet** (the checks against the firmware need the manufacturer's image, which
 is not distributed). Needs the custom firmware on the pedal.
+
+## Tempo sync
+
+See [authoring](../authoring.md#tempo-sync) for the general rule. The link is written to the record as on the gp150; what
+the pedal shows and hands over while synced has not been checked, in any block.

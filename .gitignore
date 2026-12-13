@@ -5,6 +5,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .venv/
+.toolchain/
 
 # never a secret in this repository (tests/test_secrets.py also checks)
 credentials.json

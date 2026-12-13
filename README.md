@@ -20,7 +20,7 @@ flashing can brick a device and void its warranty. You do it at your own risk.
 Python 3.10+. The compiler (Zig 0.14) comes with the package.
 
 ```sh
-python -m venv .venv && . .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m venv .toolchain/venv && . .toolchain/venv/bin/activate      # Windows: .toolchain\venv\Scripts\activate
 pip install "tonefx-vfx-sdk[emu,preview] @ git+https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk"
 vfx-sdk doctor
 vfx-sdk init my-effects && cd my-effects
@@ -46,7 +46,8 @@ The contract behind it is the [VFX specification](https://github.com/ricardojlru
 ## Developing the SDK
 
 ```sh
-pip install -e ".[all,test]" && pytest
+python3 tools/toolchain.py                              # venv with the compiler in .toolchain/venv
+. .toolchain/venv/bin/activate && pytest
 python tools/sync_spec.py ../vfx-guitar-plugin-spec     # refresh the pinned specification
 ```
 

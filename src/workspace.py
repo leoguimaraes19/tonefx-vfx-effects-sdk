@@ -59,7 +59,7 @@ def init(folder):
     guide = next((p for p in AGENT_GUIDE if os.path.isfile(p)), None)
     files = {FILE: json.dumps({k: v for k, v in DEFAULTS.items() if v}, indent=2) + '\n',
              'CLAUDE.md': '@AGENT.md\n',
-             '.gitignore': 'build/\ndist/\n'}
+             '.gitignore': 'build/\ndist/\n.toolchain/\n'}
     if guide:
         with open(guide, encoding='utf-8') as f:
             files['AGENT.md'] = f.read()
