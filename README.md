@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ricardojlrufino/vfx-guitar-plugin-spec/main/assets/vfx-logo.webp" alt="VFX logo" width="420">
+</p>
+
 # ToneFX VFX Effects SDK
 
 Write a guitar effect once in C, build it for several multi-effects pedals, hear it, install it and publish it on the
