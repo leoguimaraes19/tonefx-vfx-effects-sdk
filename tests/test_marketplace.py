@@ -57,7 +57,7 @@ def browser(monkeypatch, s, token, statuses):
     def click(url):
         statuses.append(press_confirm(s, url, token, origin='https://evil.example'))
         statuses.append(press_confirm(s, url, token, state='x' * 32))
-        statuses.append(press_confirm(s, url, token))
+        statuses.append(press_confirm(s, url, token, origin='null'))       # what a real browser sends here
     monkeypatch.setattr(webbrowser, 'open', lambda url: threading.Thread(target=click, args=(url,)).start())
 
 
@@ -93,7 +93,7 @@ def test_publish_flow(env, tmp_path, monkeypatch, capsys):
     assert run(capsys, 'status')[1]['submissions'] == []
     code, out = run(capsys, *what, '--yes')
     assert code == 0 and out['result'] == 'sent version 1 for review', out
-    assert out['submission']['flags'] == ['não testado no pedal (declarado pelo autor)']
+    assert out['submission']['flags'] == ['not tested on the pedal (as declared by the author)']
     code, out = run(capsys, *what, '--yes')
     assert code == 0 and out['result'].startswith('nothing to send')
     code, out = run(capsys, 'publish', 'my-drive', '--description', 'A soft overdrive, second text.', '--yes')

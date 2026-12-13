@@ -26,7 +26,7 @@ DESC_MIN, DESC_MAX = 10, 1000
 COVER, COVER_MAX = 'cover.webp', 100 * 1024
 # characters that make code read differently from what it is (bidi overrides) or hide it; the reviewer must see them flagged
 _SUSPECT = re.compile('[‪-‮⁦-⁩​-‏⁠﻿\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
-UNTESTED = 'não testado no pedal (declarado pelo autor)'
+UNTESTED = 'not tested on the pedal (as declared by the author)'
 
 
 def _json(path, default=None):
@@ -125,7 +125,7 @@ def pack(effect_dir, workspace_build, out_dir, tested=False, **said):
             'manifest.json': json.dumps(shown, indent=2, ensure_ascii=False).encode('utf-8')}
     flags = [] if tested else [UNTESTED]
     if _SUSPECT.search(text + d['description']):
-        flags.append('caracteres invisíveis no código ou na descrição')
+        flags.append('invisible characters in the code or in the description')
     params = [{k: p.get(k) for k in ('name', 'min', 'max', 'default')} for p in manifest['params']]
     meta = {
         'pubId': publication_id(effect_dir, manifest['name']), 'name': manifest['name'], 'slot': manifest['menu'],

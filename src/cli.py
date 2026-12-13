@@ -149,7 +149,7 @@ def cmd_preview(a):
         except ValueError:
             raise SdkError('--set takes NAME=NUMBER, not %r' % item)
     out = preview.render(work.effect_dir(a.effect), os.path.join(work.build, 'preview'), a.clip, knobs)
-    return dict(out, ok=True), 'listen to %s (%s, %s s)' % (out['mp3'], out['info']['di']['name'],
+    return dict(out, ok=True), 'listen to %s (%s, %s s)' % (out['mp3'], out['info']['di']['alias'].split(':')[-1],
                                                           out['info']['preview']['seconds'])
 
 

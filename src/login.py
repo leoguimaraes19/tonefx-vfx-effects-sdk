@@ -58,7 +58,7 @@ class Session:
 def _session(fb):
     profile = fb.get('users/' + fb.uid) or {}
     access = fb.get('access/' + fb.uid) or {}
-    return Session(fb, (profile.get('name') or 'Criador')[:60], 'publish' in access.get('features', []))
+    return Session(fb, (profile.get('name') or 'Creator')[:60], 'publish' in access.get('features', []))
 
 
 def session():
@@ -73,6 +73,20 @@ def session():
     return _session(Firebase(settings, token))
 
 
+def page(ok, text):
+    """what the browser shows after the post: one centred card, green when signed in, red when refused"""
+    title, _, detail = text.partition('. ' if ok else ': ')
+    color, mark = ('#22c55e', '&#10003;') if ok else ('#ef4444', '&#10007;')
+    return ('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            '<title>vfx-sdk</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1115;'
+            'color:#e5e7eb;font:16px/1.5 system-ui,sans-serif}main{margin:16px;padding:40px 48px;max-width:420px;'
+            'text-align:center;background:#171a21;border:1px solid %(color)s55;border-radius:16px}'
+            'i{display:grid;place-items:center;width:72px;height:72px;margin:0 auto 20px;border-radius:50%%;'
+            'background:%(color)s22;color:%(color)s;font:normal 40px/1 system-ui}h1{margin:0 0 8px;font-size:24px;'
+            'color:%(color)s}p{margin:0}</style><main><i>%(mark)s</i><h1>%(title)s</h1><p>%(detail)s</p></main></html>'
+            % {'color': color, 'mark': mark, 'title': title.rstrip('.'), 'detail': detail[:1].upper() + detail[1:]})
+
+
 class _Callback(BaseHTTPRequestHandler):
     """the one request the marketplace page sends: a form post with `state` and `token`"""
     timeout = 10                                        # a connection that says nothing does not hold the login
@@ -83,16 +97,20 @@ class _Callback(BaseHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', '0'))
         except ValueError:
             length = 0
-        if self.path != '/callback' or not 0 < length <= MAX_BODY or self.headers.get('Origin') != server.origin:
-            return self.answer(403, 'Pedido recusado.')
+        if self.path != '/callback' or not 0 < length <= MAX_BODY:
+            return self.answer(403, 'Request refused: it is not the sign-in form.')
+        # from https to http://127.0.0.1 the browser sends "null" as Origin (the site's referrer policy), so what proves
+        # the post comes from this login is `state`; another site's own origin is still turned away
+        if self.headers.get('Origin') not in server.origins:
+            return self.answer(403, 'Request refused: it does not come from the marketplace.')
         form = urllib.parse.parse_qs(self.rfile.read(length).decode('ascii', 'replace'))
         if not hmac.compare_digest(form.get('state', [''])[0].encode(), server.state.encode()):
-            return self.answer(403, 'Pedido recusado: este link não é o do login em andamento.')
+            return self.answer(403, 'Request refused: this link is not the one of the sign-in in progress.')
         server.token = form.get('token', [''])[0] or None
-        self.answer(200 if server.token else 400, 'Pronto. Volte ao terminal.' if server.token else 'Faltou o login.')
+        self.answer(200 if server.token else 400, 'Signed in. You can close this browser tab and go back to the terminal.' if server.token else 'Request refused: the sign-in is missing.')
 
     def answer(self, status, text):
-        body = ('<!DOCTYPE html><meta charset="utf-8"><title>vfx-sdk</title><p>%s</p>' % text).encode()
+        body = page(status == 200, text).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
@@ -112,7 +130,7 @@ def login(say, wait=600, open_browser=True, port=0):
         raise SdkError('cannot listen on 127.0.0.1:%d: %s' % (port, e))
     with server:
         origin = urllib.parse.urlsplit(settings.site)
-        server.origin = '%s://%s' % (origin.scheme, origin.netloc)
+        server.origins = {'%s://%s' % (origin.scheme, origin.netloc), 'null'}
         server.state, server.token = secrets.token_urlsafe(24), None
         url = '%s/#/cli-login?port=%d&state=%s' % (settings.site, server.server_address[1], server.state)
         say('To sign in, open this address on this computer, sign in and confirm:\n\n    %s\n' % url)
