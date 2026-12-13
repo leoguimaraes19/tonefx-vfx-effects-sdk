@@ -39,6 +39,8 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
    judge the sound. You cannot hear it: do not describe how it sounds as if you had.
 6. **Pedal (optional).** `vfx-sdk install --list` shows the slots. After a yes: `vfx-sdk install <name> --slot N --yes`
    (`--overwrite` only if the person agreed to replace what is there). Needs a pedal with VFX firmware.
+   The pedal lists a new effect after a restart: add `--restart` (or run `vfx-sdk install --restart`) only if the person
+   agreed, unsaved preset changes are lost.
 7. **Publish (when asked).**
    - If `vfx-sdk whoami` says nobody is signed in, ask the person to run `vfx-sdk login` in their terminal (or run it in
      the background and give them the address it prints): it waits until they confirm in the browser.

@@ -96,7 +96,7 @@ effects/<name>/  manifest.json, effect.c, and optionally test.json, publish.json
 | `test [effect] [--target T]` | the pedal's emulator against this computer, bit for bit |
 | `info FILE.vfx` | what a file holds |
 | `preview EFFECT [--clip C] [--set KNOB=V]` | an MP3 over a guitar clip |
-| `install EFFECT --slot N`, `install --list` | a pedal over USB-MIDI (asks first) |
+| `install EFFECT --slot N`, `install --list`, `install --restart` | a pedal over USB-MIDI (asks first) |
 | `login`, `whoami`, `logout`, `publish`, `status`, `withdraw` | the marketplace ([publishing](docs/publishing.md)) |
 
 Every command takes `--json`.

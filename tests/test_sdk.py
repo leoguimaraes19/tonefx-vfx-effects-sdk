@@ -44,3 +44,27 @@ def test_unknown_target(work):
 
 def test_ids_are_provisional():
     assert all(0x7F000000 <= int(workspace.new_id(), 16) <= 0x7FFFFFFF for _ in range(50))
+
+
+def test_install_restart(work, monkeypatch, capsys):
+    import subprocess
+
+    from tonefx_vfx import cli
+    calls = []
+
+    def run(args, **kw):
+        calls.append(args[2:])
+        return subprocess.CompletedProcess(args, 0, 'ok', '')
+    monkeypatch.setattr(cli.subprocess, 'run', run)
+    monkeypatch.chdir(work.root)
+    os.makedirs(work.dist, exist_ok=True)
+    open(os.path.join(work.dist, 'x.vfx'), 'wb').close()
+    assert cli.main(['install', '--restart', '--json']) == 1 and not calls          # not confirmed
+    assert cli.main(['install', '--restart', '--yes']) == 0 and calls[-1][-1] == '--restart'
+    calls.clear()
+    assert cli.main(['install', 'x', '--slot', '35', '--restart', '--yes']) == 0
+    assert '--slot' in calls[0] and calls[1][-1] == '--restart'
+    calls.clear()
+    assert cli.main(['install', '--target', 'pocketmaster', '--restart', '--yes']) == 1 and not calls
+    monkeypatch.setattr(cli.subprocess, 'run', lambda args, **kw: calls.append(args) or subprocess.CompletedProcess(args, 1, '', 'no'))
+    assert cli.main(['install', 'x', '--slot', '35', '--restart', '--yes']) == 1 and len(calls) == 1

@@ -13,6 +13,9 @@ from . import SPEC_TOOLS, SdkError, __version__, build as builds, use_spec, work
 INSTALL = 'pip install "tonefx-vfx-sdk[%s]"'
 
 
+NO_RESTART = ('pocketmaster',)                 # firmwares without the optional command 0x1002
+
+
 class Refused(SdkError):
     """an action on a pedal or on the marketplace that the person has not confirmed"""
 
@@ -155,27 +158,43 @@ def cmd_preview(a):
 
 def cmd_install(a):
     use_spec()
-    import upload
     profile = builds.targets()[a.target]
     midi = profile['midi']
-    args = ['--port', a.port or midi['port'], '--length-bytes', str(midi.get('length_bytes', 3))]
+    base = ['--port', a.port or midi['port'], '--length-bytes', str(midi.get('length_bytes', 3))]
     if midi.get('open_command'):
-        args += ['--open', midi['open_command']]
+        base += ['--open', midi['open_command']]
+    if a.restart and a.target in NO_RESTART:
+        raise SdkError('the %s firmware has no restart command: turn the pedal off and on' % a.target)
+    lost = 'Unsaved preset changes are lost.'
+    steps = []
     if a.list:
-        args.append('--list')
-    else:
+        if a.restart:
+            raise SdkError('--list only reads: give --restart without it')
+        steps.append(['--list'])
+    elif a.effect or a.slot is not None or not a.restart:
         if not a.effect or a.slot is None:
             raise SdkError('give an effect and --slot N (see "vfx-sdk install --list")')
         work = ws.Workspace.find()
         path = a.effect if a.effect.endswith('.vfx') else os.path.join(work.dist, a.effect + '.vfx')
         if not os.path.isfile(path):
             raise SdkError('%s does not exist: build the effect first' % path)
-        _confirm(a, 'Write %s to slot %s of the pedal%s?' % (os.path.basename(path), a.slot,
-                                                              ', replacing what it holds' if a.overwrite else ''))
-        args += [path, '--slot', a.slot] + (['--yes'] if a.overwrite else [])
-    r = subprocess.run([sys.executable, os.path.join(SPEC_TOOLS, 'upload.py'), *args], capture_output=True, text=True)
-    text = (r.stdout + r.stderr).strip()
-    return {'ok': r.returncode == 0, 'output': text}, text
+        question = 'Write %s to slot %s of the pedal%s' % (os.path.basename(path), a.slot,
+                                                           ', replacing what it holds' if a.overwrite else '')
+        _confirm(a, question + (', then restart it? ' + lost if a.restart else '?'))
+        steps.append([path, '--slot', a.slot] + (['--yes'] if a.overwrite else []))
+    else:
+        _confirm(a, 'Restart the pedal? ' + lost)
+    if a.restart:
+        steps.append(['--restart'])
+    ok, out = True, []
+    for step in steps:                              # a failed write does not restart the pedal
+        r = subprocess.run([sys.executable, os.path.join(SPEC_TOOLS, 'upload.py'), *base, *step], capture_output=True, text=True)
+        out.append((r.stdout + r.stderr).strip())
+        ok = r.returncode == 0
+        if not ok:
+            break
+    text = '\n'.join(out)
+    return {'ok': ok, 'output': text}, text
 
 
 def cmd_login(a):
@@ -286,9 +305,10 @@ def parser():
     p.add_argument('effect', nargs='?', help='an effect of this workspace, or a .vfx file')
     p.add_argument('--slot')
     p.add_argument('--list', action='store_true', help='what the slots hold')
+    p.add_argument('--restart', action='store_true', help='restart the pedal (after the write, or alone): the new effect is listed')
     p.add_argument('--port', help="the MIDI port (default: the target's)")
     p.add_argument('--target', default='gp150', choices=('gp150', 'pocketmaster'))
-    p.add_argument('--yes', action='store_true', help='the person confirmed the write')
+    p.add_argument('--yes', action='store_true', help='the person confirmed the write or the restart')
     p.add_argument('--overwrite', action='store_true', help='the person confirmed replacing what the slot holds')
     p = command('login', cmd_login, 'sign in with your marketplace account (in the browser)')
     p.add_argument('--wait', type=int, default=600, help='seconds to wait for the confirmation')
