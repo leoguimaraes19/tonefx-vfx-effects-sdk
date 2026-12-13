@@ -19,7 +19,16 @@ flashing can brick a device and void its warranty. You do it at your own risk.
 | [`pocketmaster`](docs/targets/pocketmaster.md) | Sonicake Pocket Master (custom firmware) | experimental | build |
 | [`gp50`](docs/targets/gp50.md) | Valeton GP-50 | planned | none |
 
-## Start
+## Get started quickly by using your Agent
+
+Open your AI coding agent in an empty folder for your effects and paste:
+
+```text
+Read https://raw.githubusercontent.com/ricardojlrufino/tonefx-vfx-effects-sdk/main/AGENT.md and follow it: install the
+SDK and initialize a workspace here, then ask me which effect I want to build.
+```
+
+## Start by hand
 
 Python 3.10+. The compiler (Zig 0.14) comes with the package.
 
@@ -33,8 +42,23 @@ vfx-sdk build soft-drive && vfx-sdk test soft-drive
 vfx-sdk preview soft-drive                             # an MP3 over a guitar clip
 ```
 
-**With an AI agent:** `vfx-sdk init` puts `AGENT.md` (and `CLAUDE.md`) in the folder; open your agent there and say what
-effect you want.
+## Documentation
+
+- [Getting started](docs/getting-started.md): toolchain and the commands
+- [Writing an effect](docs/authoring.md)
+- [Publishing to ToneFX Hub](docs/publishing.md)
+- [AGENT.md](AGENT.md): the guide for AI agents
+
+The contract behind it is the [VFX specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec), pinned in
+`src/spec/`. Open effects made with it: [tonefx-vfx-oss-effects](https://github.com/ricardojlrufino/tonefx-vfx-oss-effects).
+
+## Developing the SDK
+
+```sh
+python3 tools/toolchain.py                              # venv with the compiler in .toolchain/venv
+. .toolchain/venv/bin/activate && pytest
+python tools/sync_spec.py ../vfx-guitar-plugin-spec     # refresh the pinned specification
+```
 
 ## Another pedal or firmware
 
@@ -54,22 +78,6 @@ what you need to add it, by hand or with an AI agent:
 
 A target must not carry the manufacturer's firmware, code or tables. Pull requests are welcome.
 
-## Documentation
-
-- [Getting started](docs/getting-started.md): toolchain and the commands
-- [Writing an effect](docs/authoring.md)
-- [Publishing to ToneFX Hub](docs/publishing.md)
-- [AGENT.md](AGENT.md): the guide for AI agents
-
-The contract behind it is the [VFX specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec), pinned in
-`src/spec/`. Open effects made with it: [tonefx-vfx-oss-effects](https://github.com/ricardojlrufino/tonefx-vfx-oss-effects).
-
-## Developing the SDK
-
-```sh
-python3 tools/toolchain.py                              # venv with the compiler in .toolchain/venv
-. .toolchain/venv/bin/activate && pytest
-python tools/sync_spec.py ../vfx-guitar-plugin-spec     # refresh the pinned specification
-```
+## License
 
 [MIT](LICENSE); third-party parts in [NOTICE.md](NOTICE.md). Independent project, not affiliated with any manufacturer.

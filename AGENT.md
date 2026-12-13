@@ -18,8 +18,15 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
 
 ## The path
 
-1. **Set up.** `vfx-sdk doctor`. Missing emulator or preview packages: `pip install "tonefx-vfx-sdk[emu,preview]"`.
-   In a folder with no `vfx-sdk.json`, run `vfx-sdk init`.
+1. **Set up.** If there is no `vfx-sdk` command, install it in the folder for the person's effects (Python 3.10+ and git;
+   the compiler comes with it). The package is not on PyPI, install it from GitHub:
+
+   ```sh
+   python3 -m venv .toolchain/venv && . .toolchain/venv/bin/activate     # Windows: .toolchain\venv\Scripts\activate
+   pip install "tonefx-vfx-sdk[emu,preview] @ git+https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk"
+   ```
+
+   Run `vfx-sdk doctor`. In a folder with no `vfx-sdk.json`, run `vfx-sdk init`.
 2. **Understand the request**: what it should sound like, which knobs (most important first), which kind of block
    (gate, pre, wah, drive, amp, eq, mod, delay, reverb). Ask only what changes the result.
 3. **Create.** `vfx-sdk new <name> --template blank|gain|delay|tremolo|drive`, then edit `effects/<name>/effect.c`.
