@@ -54,6 +54,9 @@ class _Gp150:
         self.pedal = emu.ModuleEmu(entry, window, measure=False)
         self.buffer_limit = window.sram_size // 8 * 8
         self.cost = emu.estimate_cost(entry, window)[1]
+        self.says = (entry.id == int(manifest['id'], 16) and entry.name == '@' + manifest['name']
+                     and entry.cost == manifest['cost'] and [(p.name, p.idx, round(p.max, 4)) for p in entry.params]
+                     == [(p['name'], p['idx'], p['max']) for p in manifest['params']])
         self.pedal.init()
 
     def set(self, name, value):
@@ -66,7 +69,7 @@ class _Gp150:
 
 class _Matribox:
     rate = 44100
-    cost = None
+    cost = says = None
 
     def __init__(self, record, manifest, profile, work):
         pack, emu = _load('matribox2pro', 'pack'), _load('matribox2pro', 'wvfx_emu')
@@ -114,6 +117,8 @@ def run_target(effect_dir, target, work, check=True):
         pedal = RUNNERS[target](record, manifest, profile, work)
     except ImportError:
         raise SdkError('the emulators need unicorn: pip install "tonefx-vfx-sdk[emu]"')
+    if pedal.says is not None:
+        add('the record says what the manifest says', pedal.says)
     if pedal.cost is not None:
         add('the declared cost covers the estimate', manifest['cost'] >= pedal.cost,
             'declared %d, estimate %d' % (manifest['cost'], pedal.cost))
