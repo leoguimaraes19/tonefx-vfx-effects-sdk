@@ -1,0 +1,230 @@
+{
+  "spec": "0.2",
+  "id": "gp150",
+  "abi": 1,
+  "cpu": {
+    "compiler": "zig",
+    "flags": [
+      "-target",
+      "thumb-freestanding-eabihf",
+      "-mcpu=cortex_m7+fp_armv8d16",
+      "-mfloat-abi=hard",
+      "-O2",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-pic",
+      "-ffunction-sections",
+      "-fdata-sections",
+      "-fno-unwind-tables",
+      "-fno-asynchronous-unwind-tables",
+      "-fno-stack-protector",
+      "-fno-sanitize=all",
+      "-fno-trigraphs",
+      "-fno-common",
+      "-ffp-contract=off",
+      "-std=c11"
+    ]
+  },
+  "audio": {
+    "rate": 48000,
+    "max_frames": 64
+  },
+  "params": {
+    "max": 15
+  },
+  "provides": [
+    "dry",
+    "double"
+  ],
+  "reserved": 64,
+  "blocks": {
+    "pre": {
+      "menu": "PRE",
+      "index": 0,
+      "memory": {
+        "fast": 58368,
+        "large": 353280
+      },
+      "link": {
+        "code": [
+          "0x0003e200",
+          16384
+        ],
+        "fast": "0x20204000",
+        "large": "0x81600000"
+      }
+    },
+    "wah": {
+      "menu": "WAH",
+      "index": 1,
+      "memory": {
+        "fast": 17408,
+        "large": 0
+      },
+      "link": {
+        "code": [
+          "0x00042200",
+          8192
+        ],
+        "fast": "0x20212400",
+        "large": "0x81656400"
+      }
+    },
+    "drive": {
+      "menu": "DST",
+      "index": 2,
+      "memory": {
+        "fast": 3072,
+        "large": 10240
+      },
+      "link": {
+        "code": [
+          "0x00044200",
+          21504
+        ],
+        "fast": "0x20216800",
+        "large": "0x81656400"
+      }
+    },
+    "amp": {
+      "menu": "AMP",
+      "index": 4,
+      "memory": {
+        "fast": 2048,
+        "large": 10240
+      },
+      "link": {
+        "code": [
+          "0x00061600",
+          21504
+        ],
+        "fast": "0x20232400",
+        "large": "0x8166cc00"
+      }
+    },
+    "gate": {
+      "menu": "NR",
+      "index": 5,
+      "memory": {
+        "fast": 17408,
+        "large": 10240
+      },
+      "link": {
+        "code": [
+          "0x00066a00",
+          6144
+        ],
+        "fast": "0x20232c00",
+        "large": "0x8166f400"
+      }
+    },
+    "eq": {
+      "menu": "EQ",
+      "index": 7,
+      "memory": {
+        "fast": 1024,
+        "large": 0
+      },
+      "link": {
+        "code": [
+          "0x0006b600",
+          10240
+        ],
+        "fast": "0x20248800",
+        "large": "0x8168f400"
+      }
+    },
+    "mod": {
+      "menu": "MOD",
+      "index": 8,
+      "memory": {
+        "fast": 58368,
+        "large": 389120
+      },
+      "link": {
+        "code": [
+          "0x0006de00",
+          16384
+        ],
+        "fast": "0x20248c00",
+        "large": "0x8168f400"
+      }
+    },
+    "delay": {
+      "menu": "DLY",
+      "index": 9,
+      "memory": {
+        "fast": 3072,
+        "large": 4234240
+      },
+      "link": {
+        "code": [
+          "0x00071e00",
+          12288
+        ],
+        "fast": "0x20257000",
+        "large": "0x816ee400"
+      }
+    },
+    "reverb": {
+      "menu": "RVB",
+      "index": 10,
+      "memory": {
+        "fast": 1024,
+        "large": 614400
+      },
+      "link": {
+        "code": [
+          "0x00074e00",
+          12288
+        ],
+        "fast": "0x20257c00",
+        "large": "0x81af8000"
+      }
+    }
+  },
+  "binding": {
+    "adapter": "../_abi/vfx1/adapter.c",
+    "packer": "pack.py"
+  },
+  "container": {
+    "max_bytes": 32000
+  },
+  "midi": {
+    "port": "GP-150",
+    "open_command": "0x1070",
+    "length_bytes": 2
+  },
+  "firmware": [
+    {
+      "model": "GP-150",
+      "version": "V1.1.1",
+      "proof": {
+        "pre": "device",
+        "wah": "build",
+        "drive": "build",
+        "amp": "build",
+        "gate": "device",
+        "eq": "build",
+        "mod": "device",
+        "delay": "device",
+        "reverb": "build"
+      }
+    },
+    {
+      "model": "GP-180",
+      "version": "V1.1.1",
+      "proof": {
+        "pre": "build",
+        "wah": "build",
+        "drive": "build",
+        "amp": "build",
+        "gate": "build",
+        "eq": "build",
+        "mod": "build",
+        "delay": "build",
+        "reverb": "build"
+      }
+    }
+  ]
+}

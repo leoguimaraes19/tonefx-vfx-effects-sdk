@@ -1,0 +1,115 @@
+{
+  "spec": "0.2",
+  "id": "pocketmaster",
+  "abi": 1,
+  "cpu": {
+    "compiler": "zig",
+    "flags": [
+      "-target",
+      "thumb-freestanding-eabihf",
+      "-mcpu=cortex_m4+vfp4d16sp",
+      "-mfloat-abi=hard",
+      "-O2",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-pic",
+      "-ffunction-sections",
+      "-fdata-sections",
+      "-fno-unwind-tables",
+      "-fno-asynchronous-unwind-tables",
+      "-fno-stack-protector",
+      "-fno-sanitize=all",
+      "-fno-trigraphs",
+      "-fno-common",
+      "-ffp-contract=off",
+      "-std=c11"
+    ]
+  },
+  "audio": {
+    "rate": 44100,
+    "max_frames": 64
+  },
+  "params": {
+    "max": 8
+  },
+  "provides": [],
+  "reserved": 3072,
+  "blocks": {
+    "gate": {
+      "menu": "GATE",
+      "index": 0,
+      "memory": {
+        "shared": 4096
+      },
+      "link": {
+        "window": [
+          "0x10000000",
+          4096
+        ]
+      }
+    },
+    "pre": {
+      "menu": "FX1",
+      "index": 1,
+      "memory": {
+        "shared": 6144
+      },
+      "link": {
+        "window": [
+          "0x10001000",
+          6144
+        ]
+      }
+    },
+    "mod": {
+      "menu": "MOD",
+      "index": 6,
+      "memory": {
+        "shared": 12288
+      },
+      "link": {
+        "window": [
+          "0x10009000",
+          12288
+        ]
+      }
+    },
+    "delay": {
+      "menu": "DLY",
+      "index": 7,
+      "memory": {
+        "shared": 50176
+      },
+      "link": {
+        "window": [
+          "0x1000c000",
+          50176
+        ]
+      }
+    }
+  },
+  "binding": {
+    "adapter": "../_abi/vfx1/adapter.c",
+    "packer": "pack.py"
+  },
+  "container": {
+    "max_bytes": 2696
+  },
+  "midi": {
+    "port": "Pocket Master",
+    "open_command": "0x1070",
+    "length_bytes": 2
+  },
+  "firmware": [
+    {
+      "model": "Pocket Master",
+      "version": "CFW1.1 (base V1.3.3)",
+      "proof": {
+        "gate": "build",
+        "pre": "device",
+        "mod": "device",
+        "delay": "device"
+      }
+    }
+  ]
+}

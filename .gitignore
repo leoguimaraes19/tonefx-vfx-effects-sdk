@@ -1,0 +1,13 @@
+build/
+dist/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.venv/
+
+# never a secret in this repository (tests/test_secrets.py also checks)
+credentials.json
+*adminsdk*.json
+.env
+.env.*

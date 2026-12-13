@@ -1,0 +1,70 @@
+{
+  "spec": "0.2",
+  "id": "matribox2pro",
+  "abi": 1,
+  "cpu": {
+    "compiler": "zig",
+    "flags": [
+      "-target", "thumb-freestanding-eabihf",
+      "-mcpu=cortex_m7+fp_armv8d16+no_movt",
+      "-O2",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-pic",
+      "-ffunction-sections",
+      "-fdata-sections",
+      "-fno-unwind-tables",
+      "-fno-asynchronous-unwind-tables",
+      "-fno-exceptions",
+      "-fno-stack-protector",
+      "-fno-sanitize=all",
+      "-ffp-contract=off",
+      "-std=gnu11"
+    ]
+  },
+  "audio": {
+    "rate": 44100,
+    "max_frames": 64
+  },
+  "params": {
+    "max": 15
+  },
+  "provides": [
+    "dry",
+    "double",
+    "background"
+  ],
+  "reserved": 0,
+  "blocks": {
+    "gate":   {"menu": "DYN", "memory": {"fast": 32768, "large": 1048576}},
+    "pre":    {"menu": "FX",  "memory": {"fast": 32768, "large": 1048576}},
+    "wah":    {"menu": "WAH", "memory": {"fast": 32768, "large": 1048576}},
+    "drive":  {"menu": "DRV", "memory": {"fast": 32768, "large": 1048576}},
+    "amp":    {"menu": "AMP", "memory": {"fast": 32768, "large": 1048576}},
+    "eq":     {"menu": "EQ",  "memory": {"fast": 32768, "large": 1048576}},
+    "mod":    {"menu": "MOD", "memory": {"fast": 32768, "large": 1048576}},
+    "delay":  {"menu": "DLY", "memory": {"fast": 32768, "large": 4194304}},
+    "reverb": {"menu": "RVB", "memory": {"fast": 32768, "large": 2097152}}
+  },
+  "binding": {
+    "adapter": "adapter.c",
+    "packer": "pack.py"
+  },
+  "container": {
+    "max_bytes": 32000
+  },
+  "midi": {
+    "port": "Matribox",
+    "open_command": null
+  },
+  "firmware": [
+    {
+      "model": "Matribox II Pro (QME-200), waveod",
+      "version": "0.2.1 + vfx-protocol",
+      "proof": {
+        "gate": "build", "pre": "build", "wah": "build", "drive": "build", "amp": "build",
+        "eq": "build", "mod": "build", "delay": "build", "reverb": "build"
+      }
+    }
+  ]
+}

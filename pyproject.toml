@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tonefx-vfx-sdk"
+version = "0.1.0"
+description = "Write a guitar effect once, build it for several multi-effects pedals and publish it (VFX)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["ziglang>=0.14,<0.15"]
+
+[project.optional-dependencies]
+emu = ["unicorn>=2.0"]
+preview = ["numpy", "soundfile>=0.12"]
+pedal = ["mido", "python-rtmidi"]
+all = ["unicorn>=2.0", "numpy", "soundfile>=0.12", "mido", "python-rtmidi"]
+test = ["pytest"]
+
+[project.scripts]
+vfx-sdk = "tonefx_vfx.cli:main"
+
+# the modules and folders sit directly in src/, which is installed as the package tonefx_vfx
+[tool.setuptools]
+packages = ["tonefx_vfx"]
+package-dir = { "tonefx_vfx" = "src" }
+include-package-data = false
+
+[tool.setuptools.package-data]
+tonefx_vfx = ["spec/**/*", "targets/**/*", "templates/**/*", "audio/*", "AGENT.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "src/spec/tests"]

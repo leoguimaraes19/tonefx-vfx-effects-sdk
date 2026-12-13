@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: MIT
+"""Each target's emulator against the same source on this computer: the built record must give the same output, sample
+for sample, with knobs moving and a stretch in bypass.
+
+An effect may say which knobs move and when in its test.json: {"changes": {"100": {"Level": 9}}, "blocks": 900}.
+"""
+import importlib.util
+import json
+import math
+import os
+import struct
+import tempfile
+
+from . import TARGETS, SdkError, build as builds, use_spec
+
+N, BLOCKS, BYPASS = 64, 900, (500, 600)
+EMULATED = ('gp150', 'matribox2pro')
+
+
+def _load(target, name):
+    spec = importlib.util.spec_from_file_location('vfx_%s_%s' % (target, name), os.path.join(TARGETS, target, name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def signal(block, rate):
+    """two tones at levels that change, with silences; rounded to float32, the same numbers for both runs"""
+    level = (0.5, 0.05, 0.8, 0.0)[(block // 60) % 4]
+    out = []
+    for i in range(block * N, (block + 1) * N):
+        for f in (220.0, 330.0):
+            out.append(struct.unpack('<f', struct.pack('<f', level * math.sin(2 * math.pi * f * i / rate)))[0])
+    return out
+
+
+def automatic_changes(params):
+    """every knob near the top, then near the bottom, then at the top, on its own steps"""
+    def at(p, share):
+        step = p.get('step') or 0
+        v = p['min'] + (p['max'] - p['min']) * share
+        return min(p['max'], p['min'] + round((v - p['min']) / step) * step) if step else v
+    return {block: {p['name']: at(p, share) for p in params} for block, share in ((100, 0.8), (250, 0.2), (400, 1.0))}
+
+
+class _Gp150:
+    rate = 48000
+
+    def __init__(self, record, manifest, profile, work):
+        emu = _load('gp150', 'emulator')
+        entry = emu.Entry(record)
+        block = next(b for b in profile['blocks'].values() if b['menu'] == manifest['menu'])
+        window = emu.Window(block)
+        self.pedal = emu.ModuleEmu(entry, window, measure=False)
+        self.buffer_limit = window.sram_size // 8 * 8
+        self.cost = emu.estimate_cost(entry, window)[1]
+        self.pedal.init()
+
+    def set(self, name, value):
+        self.pedal.set(name, value)
+
+    def block(self, samples, enabled):
+        left, right = self.pedal.process(samples[0::2], samples[1::2], enabled=enabled)
+        return [v for pair in zip(left, right) for v in pair]
+
+
+class _Matribox:
+    rate = 44100
+    cost = None
+
+    def __init__(self, record, manifest, profile, work):
+        pack, emu = _load('matribox2pro', 'pack'), _load('matribox2pro', 'wvfx_emu')
+        path = os.path.join(work, 'module.elf')
+        with open(path, 'wb') as f:
+            f.write(pack.elf_of(record))
+        self.pedal = emu.Runner(path)
+        self.word = {p['name']: p['idx'] for p in manifest['params']}
+        self.knobs = [0.0] * emu.KNOBS
+        for idx, v in self.pedal.defaults:
+            self.knobs[idx] = v
+        self.buffer_limit = None
+        if self.pedal.start(self.knobs) != 0:
+            raise ValueError('the block refused to start')
+
+    def set(self, name, value):
+        self.knobs[self.word[name]] = value
+
+    def block(self, samples, enabled):
+        return self.pedal.block(samples, self.knobs, enabled=enabled)[0]
+
+
+RUNNERS = {'gp150': _Gp150, 'matribox2pro': _Matribox}
+
+
+def run_target(effect_dir, target, work, check=True):
+    """-> [{'name', 'ok', 'detail'}] of one target"""
+    use_spec()
+    import vfxfile
+    import vfxhost
+    results = []
+
+    def add(name, ok, detail=''):
+        results.append({'name': name, 'ok': bool(ok), 'detail': detail})
+        return ok
+
+    out = builds.build(effect_dir, os.path.join(work, 'dist'), [target], check, os.path.join(work, 'build'))
+    report = out['targets'][0]
+    if not add('builds', report['ok'], report['message']):
+        return results
+    manifest, raw = builds.container(out['file'], target)
+    record = vfxfile.parse_container(raw)['record']
+    profile = builds.targets()[target]
+    try:
+        pedal = RUNNERS[target](record, manifest, profile, work)
+    except ImportError:
+        raise SdkError('the emulators need unicorn: pip install "tonefx-vfx-sdk[emu]"')
+    if pedal.cost is not None:
+        add('the declared cost covers the estimate', manifest['cost'] >= pedal.cost,
+            'declared %d, estimate %d' % (manifest['cost'], pedal.cost))
+
+    source = builds.authoring(effect_dir)
+    host = vfxhost.Host(vfxhost.build([os.path.join(effect_dir, s) for s in source['sources']], os.path.join(work, 'host')))
+    index = {p.name.decode('latin1'): i for i, p in enumerate(host.params())}
+    granted = host.d.buffer_size
+    if granted and pedal.buffer_limit is not None:
+        granted = min(granted, pedal.buffer_limit)
+    here = host.instance(rate=pedal.rate, buffer_bytes=granted or None,
+                         knobs={index[p['name']]: p['default'] for p in manifest['params']})
+
+    plan = {}
+    path = os.path.join(effect_dir, 'test.json')
+    if os.path.isfile(path):
+        with open(path, encoding='utf-8') as f:
+            plan = json.load(f)
+    changes = {int(k): v for k, v in plan['changes'].items()} if 'changes' in plan else automatic_changes(manifest['params'])
+    blocks = plan.get('blocks', BLOCKS)
+    shown = {p['name'] for p in manifest['params']}
+    differs, moved, finite = None, False, True
+    for b in range(blocks):
+        for knob, value in changes.get(b, {}).items():
+            if knob in shown:                       # a knob this target hides stays at its default
+                pedal.set(knob, value)
+                here.set({index[knob]: value})
+        x, on = signal(b, pedal.rate), not BYPASS[0] <= b < BYPASS[1]
+        got, ref = pedal.block(x, on), here.process(x, enabled=on)
+        moved |= any(abs(a - c) > 1e-3 for a, c in zip(got, x))
+        finite &= all(map(math.isfinite, got))
+        if differs is None and struct.pack('<%df' % len(got), *got) != struct.pack('<%df' % len(ref), *ref):
+            differs = (b, max(abs(a - c) for a, c in zip(got, ref)))
+    add('emulated pedal = this computer, bit for bit', differs is None,
+        '%d blocks' % blocks if differs is None else 'first difference at block %d (%g)' % differs)
+    add('the output is finite', finite)
+    if not moved:
+        results.append({'name': 'the effect changed the signal', 'ok': True,
+                        'detail': 'WARNING: the output equals the input; is that intended?'})
+    return results
+
+
+def test(effect_dir, only=None, check=True):
+    """-> {'effect', 'ok', 'targets': {id: results}}; targets with no emulator are listed as skipped"""
+    listed = only or list(builds.authoring(effect_dir).get('targets', {}))
+    out = {'effect': os.path.basename(os.path.abspath(effect_dir)), 'targets': {}, 'skipped': []}
+    for target in listed:
+        if target not in EMULATED:
+            out['skipped'].append({'target': target, 'why': 'no emulator for this target in the SDK'})
+            continue
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
+            try:
+                out['targets'][target] = run_target(os.path.abspath(effect_dir), target, work, check)
+            except (RuntimeError, ValueError, OSError, KeyError) as e:
+                out['targets'][target] = [{'name': 'runs in the emulator', 'ok': False, 'detail': str(e)}]
+    out['ok'] = bool(out['targets']) and all(r['ok'] for rs in out['targets'].values() for r in rs)
+    return out
