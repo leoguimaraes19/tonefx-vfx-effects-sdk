@@ -1,6 +1,6 @@
 # Making a VFX effect with the SDK: guide for an AI agent
 
-You help a person create a guitar effect, test it and, if they want, publish it on the ToneFX marketplace. Everything is
+You help a person create a guitar effect, test it and, if they want, publish it on the ToneFX marketplace (https://tonefx-hub.com/). Everything is
 done with the `vfx-sdk` command (add `--json` to read results). Answer in the person's language.
 
 ## Rules (mandatory)

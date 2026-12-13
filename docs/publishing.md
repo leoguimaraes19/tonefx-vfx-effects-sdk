@@ -7,7 +7,7 @@ vfx-sdk publish soft-drive --description "..." --price 0 --license MIT
 vfx-sdk status
 ```
 
-You need a marketplace account with publishing access ("Solicitar Acesso"). What you send goes to a **review queue**; an
+You need an account on the [marketplace](https://tonefx-hub.com/) with publishing access ("Solicitar Acesso"). What you send goes to a **review queue**; an
 administrator tests it and approves or refuses it. The marketplace distributes the gp150 build today.
 
 `--license` publishes the source under that licence; without it the source stays private (the reviewer reads it either
