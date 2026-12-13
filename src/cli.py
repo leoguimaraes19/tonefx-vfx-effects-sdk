@@ -6,10 +6,24 @@ import json
 import os
 import subprocess
 import sys
+import urllib.error
 
-from . import AUDIO, SPEC_TOOLS, SdkError, __version__, build as builds, use_spec, workspace as ws, zig
+from . import SPEC_TOOLS, SdkError, __version__, build as builds, use_spec, workspace as ws, zig
 
 INSTALL = 'pip install "tonefx-vfx-sdk[%s]"'
+
+
+class Refused(SdkError):
+    """an action on a pedal or on the marketplace that the person has not confirmed"""
+
+
+def _confirm(a, question):
+    """--yes, or the person answering at a terminal; an agent must ask them and then pass --yes"""
+    if a.yes:
+        return
+    if not a.json and sys.stdin.isatty() and input(question + ' [y/N] ').strip().lower() in ('y', 'yes', 's', 'sim'):
+        return
+    raise Refused(question + ' Nothing was done: ask the person, and run again with --yes')
 
 
 def _has(module):
@@ -29,7 +43,7 @@ def cmd_doctor(a):
     try:
         v = subprocess.run([zig(), 'version'], capture_output=True, text=True).stdout.strip()
         add('Zig 0.14', v.startswith('0.14'), v)
-    except (SdkError, OSError) as e:
+    except (SdkError, OSError, urllib.error.HTTPError) as e:
         add('Zig 0.14', False, str(e))
     for name, module, extra, use in (('unicorn', 'unicorn', 'emu', 'pedal emulators (test, cost of a gp150 effect)'),
                                      ('numpy', 'numpy', 'preview', 'preview'),
@@ -123,6 +137,118 @@ def cmd_test(a):
     return {'ok': all(e['ok'] for e in out), 'effects': out}, '\n'.join(text)
 
 
+def cmd_preview(a):
+    from . import preview
+    work = ws.Workspace.find()
+    builds.prebuild(work)
+    knobs = {}
+    for item in a.set or []:
+        name, sep, value = item.partition('=')
+        try:
+            knobs[name] = float(value)
+        except ValueError:
+            raise SdkError('--set takes NAME=NUMBER, not %r' % item)
+    out = preview.render(work.effect_dir(a.effect), os.path.join(work.build, 'preview'), a.clip, knobs)
+    return dict(out, ok=True), 'listen to %s (%s, %s s)' % (out['mp3'], out['info']['di']['name'],
+                                                          out['info']['preview']['seconds'])
+
+
+def cmd_install(a):
+    use_spec()
+    import upload
+    profile = builds.targets()[a.target]
+    midi = profile['midi']
+    args = ['--port', a.port or midi['port'], '--length-bytes', str(midi.get('length_bytes', 3))]
+    if midi.get('open_command'):
+        args += ['--open', midi['open_command']]
+    if a.list:
+        args.append('--list')
+    else:
+        if not a.effect or a.slot is None:
+            raise SdkError('give an effect and --slot N (see "vfx-sdk install --list")')
+        work = ws.Workspace.find()
+        path = a.effect if a.effect.endswith('.vfx') else os.path.join(work.dist, a.effect + '.vfx')
+        if not os.path.isfile(path):
+            raise SdkError('%s does not exist: build the effect first' % path)
+        _confirm(a, 'Write %s to slot %s of the pedal%s?' % (os.path.basename(path), a.slot,
+                                                              ', replacing what it holds' if a.overwrite else ''))
+        args += [path, '--slot', a.slot] + (['--yes'] if a.overwrite else [])
+    r = subprocess.run([sys.executable, os.path.join(SPEC_TOOLS, 'upload.py'), *args], capture_output=True, text=True)
+    text = (r.stdout + r.stderr).strip()
+    return {'ok': r.returncode == 0, 'output': text}, text
+
+
+def cmd_login(a):
+    from . import login
+
+    def say(text):
+        print(text, file=sys.stderr, flush=True)
+    session, ask = login.login(say, 0 if a.no_wait else a.wait, not a.no_browser)
+    if session is None:
+        return dict(ask, ok=True, authorized=False), 'after authorizing, check with "vfx-sdk whoami"'
+    return {'ok': True, 'authorized': True, **session.as_dict()}, 'authorized: publishing as %s until %s' % (
+        session.name, str(session.expires)[:10])
+
+
+def cmd_whoami(a):
+    from . import login
+    s = login.session()
+    return {'ok': True, **s.as_dict()}, 'publishing as %s%s' % (
+        s.name, ' until %s' % str(s.expires)[:10] if s.expires else ' (automation account)')
+
+
+def cmd_logout(a):
+    from . import login
+    had = login.logout()
+    return {'ok': True, 'revoked': had}, 'authorization revoked' if had else 'there was no authorization'
+
+
+def cmd_publish(a):
+    from . import login, marketplace, package
+    work = ws.Workspace.find()
+    builds.prebuild(work)
+    folder = work.effect_dir(a.effect)
+    name = os.path.basename(folder)
+    meta, data = package.pack(folder, work.build, os.path.join(work.build, 'publish', name), a.tested_on_device,
+                              description=a.description, price=a.price, license=a.license)
+    summary = {k: meta[k] for k in ('pubId', 'name', 'slot', 'fxid', 'description', 'price', 'license', 'dsp', 'flags')}
+    session = login.session()
+    shown = ('%(name)s (%(slot)s), price %(price)s, source %(src)s\n  "%(description)s"\n  as %(who)s%(flags)s' % dict(
+        summary, src=meta['license'] or 'private', who=session.name,
+        flags=''.join('\n  flag: ' + f for f in meta['flags'])))
+    if a.dry_run:
+        done = marketplace.submit(session.fb, session.owner, session.name, meta, data, session.agent, dry=True)
+    else:
+        print(shown, file=sys.stderr)
+        _confirm(a, 'Send this effect for review on the marketplace, in the name of %s?' % session.name)
+        try:
+            done = marketplace.submit(session.fb, session.owner, session.name, meta, data, session.agent)
+        except urllib.error.HTTPError as e:
+            raise SdkError('the marketplace refused it (%d): the account needs publishing access (%s), has 10 submissions '
+                           'waiting already, or this effect belongs to another account' % (e.code, marketplace.ACCESS_HELP))
+    return {'ok': True, 'result': done, 'submission': summary}, shown + '\n' + done
+
+
+def cmd_status(a):
+    from . import login, marketplace
+    s = login.session()
+    rows = [{k: r.get(k) for k in ('id', 'name', 'status', 'reason', 'createdAt')}
+            for r in marketplace.submissions(s.fb, s.owner)]
+    return {'ok': True, 'submissions': rows}, '\n'.join('%-44s %-10s %s' % (r['id'], r['status'], r['reason'] or '')
+                                                         for r in rows) or 'no submission yet'
+
+
+def cmd_withdraw(a):
+    from . import login, marketplace
+    s = login.session()
+    _confirm(a, 'Withdraw the submission %s?' % a.submission)
+    try:
+        marketplace.withdraw(s.fb, s.owner, a.submission)
+    except urllib.error.HTTPError as e:
+        raise SdkError('not withdrawn (%d): only a pending submission of yours can be' % e.code)
+    return {'ok': True}, 'withdrawn'
+
+
 def parser():
     ap = argparse.ArgumentParser(prog='vfx-sdk', description=__doc__)
     ap.add_argument('--version', action='version', version=__version__)
@@ -152,6 +278,37 @@ def parser():
     p.add_argument('effects', nargs='*')
     p.add_argument('--target', action='append')
     p.add_argument('--no-check', action='store_true', help='skip the conformance check')
+
+    p = command('preview', cmd_preview, 'render the effect over a guitar clip, to listen to')
+    p.add_argument('effect')
+    p.add_argument('--clip', help='cream, lunar, metalcore, pluck, stroke, or a 48 kHz WAV of yours')
+    p.add_argument('--set', action='append', metavar='KNOB=VALUE')
+    p = command('install', cmd_install, 'write an effect to a slot of the pedal (asks first)')
+    p.add_argument('effect', nargs='?', help='an effect of this workspace, or a .vfx file')
+    p.add_argument('--slot')
+    p.add_argument('--list', action='store_true', help='what the slots hold')
+    p.add_argument('--port', help="the MIDI port (default: the target's)")
+    p.add_argument('--target', default='gp150', choices=('gp150', 'pocketmaster'))
+    p.add_argument('--yes', action='store_true', help='the person confirmed the write')
+    p.add_argument('--overwrite', action='store_true', help='the person confirmed replacing what the slot holds')
+    p = command('login', cmd_login, 'authorize this tool to publish in your name (in the browser)')
+    p.add_argument('--no-wait', action='store_true', help='print the address and the code and return')
+    p.add_argument('--wait', type=int, default=600)
+    p.add_argument('--no-browser', action='store_true')
+    command('whoami', cmd_whoami, 'in whose name this tool publishes')
+    command('logout', cmd_logout, 'revoke the authorization')
+    p = command('publish', cmd_publish, 'send an effect for review on the marketplace (asks first)')
+    p.add_argument('effect')
+    p.add_argument('--description')
+    p.add_argument('--price', type=float)
+    p.add_argument('--license', help='publish the source under this licence; "" keeps it private')
+    p.add_argument('--tested-on-device', action='store_true', help='the person says they heard it on the pedal')
+    p.add_argument('--dry-run', action='store_true')
+    p.add_argument('--yes', action='store_true', help='the person confirmed the submission')
+    command('status', cmd_status, 'your submissions and what was decided')
+    p = command('withdraw', cmd_withdraw, 'take back a pending submission')
+    p.add_argument('submission')
+    p.add_argument('--yes', action='store_true')
     return ap
 
 
@@ -163,7 +320,7 @@ def main(argv=None):
                 data, text = a.fn(a)
         else:
             data, text = a.fn(a)
-    except (SdkError, OSError) as e:
+    except (SdkError, OSError, urllib.error.HTTPError) as e:
         if a.json:
             print(json.dumps({'ok': False, 'error': str(e)}))
         else:

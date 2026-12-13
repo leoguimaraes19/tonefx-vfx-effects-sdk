@@ -28,7 +28,10 @@ package-dir = { "tonefx_vfx" = "src" }
 include-package-data = false
 
 [tool.setuptools.package-data]
-tonefx_vfx = ["spec/**/*", "targets/**/*", "templates/**/*", "audio/*", "AGENT.md"]
+tonefx_vfx = ["spec/**/*", "targets/**/*", "templates/**/*", "audio/*"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*.pyc"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "src/spec/tests"]

@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+"""What the person listens to, and what a listing plays: the effect's own source, run on this computer at its default
+knobs over a guitar clip (audio/, or a WAV of their own), written as MP3 the way fx-studio does."""
+import json
+import math
+import os
+import tempfile
+
+from . import AUDIO, SdkError, build as builds, use_spec
+
+RATE = 48000
+TARGET = 'gp150'                                    # what the marketplace distributes today
+MAX_SECONDS, TAIL_SECONDS = 30.0, 3.0
+SPACE_CLIP, OTHER_CLIP = 'Lunar', 'Cream'           # default: delays and reverbs, and the rest
+
+
+def clips():
+    """{name in lower case: name as the marketplace knows it}"""
+    return {f[:-5]: f[:-5].title() for f in sorted(os.listdir(AUDIO)) if f.endswith('.flac')}
+
+
+def built(effect_dir, work):
+    """the gp150 build of the effect -> (.vfx path, resolved manifest, container)"""
+    out = builds.build(effect_dir, work, [TARGET])
+    if not out['file']:
+        raise SdkError('it does not build for the %s: %s' % (TARGET, out['targets'][0]['message']))
+    manifest, raw = builds.container(out['file'], TARGET)
+    return out['file'], manifest, raw
+
+
+def _load(source):
+    try:
+        import numpy
+        import soundfile
+    except ImportError:
+        raise SdkError('preview needs numpy and soundfile: pip install "tonefx-vfx-sdk[preview]"')
+    known = clips()
+    if source.lower() in known:
+        name = known[source.lower()]
+        path, alias, label = os.path.join(AUDIO, source.lower() + '.flac'), 'tone3000:guitar:' + name, name + ' · Guitarra (TONE3000)'
+    elif os.path.isfile(source):
+        label = os.path.splitext(os.path.basename(source))[0][:60]
+        path, alias = source, 'own:' + label
+    else:
+        raise SdkError('no clip %r: one of %s, or the path of a WAV of yours' % (source, ', '.join(known)))
+    x, rate = soundfile.read(path, dtype='float64', always_2d=True)
+    if rate != RATE:
+        raise SdkError('%s: %d Hz; the clip must be %d Hz' % (path, rate, RATE))
+    x = x[:int((MAX_SECONDS - TAIL_SECONDS) * RATE), 0].tolist()
+    return numpy, soundfile, x, {'alias': alias, 'name': label, 'seconds': round(len(x) / RATE, 3)}
+
+
+def render(effect_dir, out_dir, clip=None, knobs=None):
+    """-> {'mp3', 'info': the .json beside it}"""
+    use_spec()
+    import hashlib
+    import vfxhost
+    name = os.path.basename(os.path.abspath(effect_dir))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        _, manifest, raw = built(effect_dir, tmp)
+        source = builds.authoring(effect_dir)
+        host = vfxhost.Host(vfxhost.build([os.path.join(effect_dir, s) for s in source['sources']], os.path.join(tmp, 'host')))
+        index = {p.name.decode('latin1'): i for i, p in enumerate(host.params())}
+        values = {p['name']: p['default'] for p in manifest['params']}
+        for key, v in (knobs or {}).items():
+            p = next((p for p in manifest['params'] if p['name'].lower() == key.lower()), None)
+            if p is None or not p['min'] <= v <= p['max']:
+                raise SdkError('no knob %r with the value %g (%s)' % (key, v, ', '.join(values)))
+            values[p['name']] = v
+        numpy, soundfile, x, di = _load(clip or (SPACE_CLIP if manifest['block'] in ('delay', 'reverb') else OTHER_CLIP))
+        inst = host.instance(rate=RATE, knobs={index[k]: v for k, v in values.items()})
+        if inst.status:
+            raise SdkError('the effect refused to start (init returned %d)' % inst.status)
+        dry, left, right = x + [0.0] * int(TAIL_SECONDS * RATE), [], []
+        for at in range(0, len(dry), 64):
+            y = inst.process([v for s in dry[at:at + 64] for v in (s, s)])
+            left += y[0::2]
+            right += y[1::2]
+    if not all(map(math.isfinite, left + right)) or max(map(abs, left + right)) < 1e-3:
+        raise SdkError('the preview is silent or not a number')
+    channels = [left] if max(abs(a - b) for a, b in zip(left, right)) <= 1e-4 else [left, right]
+    os.makedirs(out_dir, exist_ok=True)
+    mp3 = os.path.join(out_dir, name + '.mp3')
+    soundfile.write(mp3, numpy.clip(numpy.array(channels, dtype=numpy.float32).T, -1.0, 1.0), RATE, format='MP3',
+                    subtype='MPEG_LAYER_III', compression_level=0.3, bitrate_mode='VARIABLE')
+    info = {'sha256': hashlib.sha256(raw).hexdigest(), 'di': di,
+            'preview': {'file': 'preview.mp3', 'format': 'mp3', 'channels': len(channels), 'rate': RATE,
+                        'seconds': round(len(left) / RATE, 3), 'knobs': {k: round(v, 4) for k, v in values.items()}},
+            'bufferBytes': host.d.buffer_size}
+    with open(os.path.join(out_dir, name + '.json'), 'w', encoding='utf-8') as f:
+        json.dump(info, f, indent=2)
+    return {'mp3': mp3, 'info': info}
