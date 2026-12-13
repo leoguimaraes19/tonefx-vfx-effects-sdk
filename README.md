@@ -10,6 +10,21 @@ Write a guitar effect once in C, build it for several multi-effects pedals, hear
 **Alpha.** Formats and commands may change. An effect is native code and pedals need unofficial firmware to load it:
 flashing can brick a device and void its warranty. You do it at your own risk.
 
+## Documentation
+
+In this page:
+
+- [Pedals](#pedals) it builds for
+- [Get started quickly by using your Agent](#get-started-quickly-by-using-your-agent)
+- [Start by hand](#start-by-hand): [toolchain](#toolchain), [workspace](#a-workspace), [commands](#commands)
+- [Writing an effect](docs/authoring.md)
+- [Publishing to ToneFX Hub](docs/publishing.md)
+- [Developing the SDK](DEVELOPING_SDK.md#developing-the-sdk)
+- [Another pedal or firmware](DEVELOPING_SDK.md#another-pedal-or-firmware)
+
+The contract behind it is the [VFX specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec), pinned in
+`src/spec/`. Open effects made with it: [tonefx-vfx-oss-effects](https://github.com/ricardojlrufino/tonefx-vfx-oss-effects).
+
 ## Pedals
 
 | Target | Pedal | Level | Proof |
@@ -88,41 +103,6 @@ Every command takes `--json`.
 
 A `test.json` chooses which knobs move during `test`: `{"changes": {"100": {"Drive": 90}}, "blocks": 900}` (block
 number to knob values). Without it every knob sweeps its range.
-
-## Documentation
-
-- [Writing an effect](docs/authoring.md)
-- [Publishing to ToneFX Hub](docs/publishing.md)
-- [AGENT.md](AGENT.md): the guide for AI agents
-
-The contract behind it is the [VFX specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec), pinned in
-`src/spec/`. Open effects made with it: [tonefx-vfx-oss-effects](https://github.com/ricardojlrufino/tonefx-vfx-oss-effects).
-
-## Developing the SDK
-
-```sh
-python3 tools/toolchain.py                              # venv with the compiler in .toolchain/venv
-. .toolchain/venv/bin/activate && pytest
-python tools/sync_spec.py ../vfx-guitar-plugin-spec     # refresh the pinned specification
-```
-
-## Another pedal or firmware
-
-Is your pedal not in the list? VFX is open to any firmware that can load an effect. The
-[VFX Guitar Plugin Specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec) is the contract, and it has
-what you need to add it, by hand or with an AI agent:
-
-1. Read its [LESSONS.md](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec/blob/main/LESSONS.md) and follow its
-   [AGENT.md](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec/blob/main/AGENT.md), the order of work for adding
-   VFX to a firmware ([what the firmware must do](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec/blob/main/spec/10-firmware.md)).
-   Have the original firmware and a way to recover the pedal before the first write.
-2. Describe the pedal as a target ([target profile](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec/blob/main/spec/09-target-profile.md)):
-   a folder `src/targets/<id>/` here, with `target.json`, the packer (`pack.py`) and the adapter it compiles.
-   `vfx-sdk build` finds it; [`src/targets/pocketmaster/`](src/targets/pocketmaster/) is the smallest example.
-3. To cover it in `vfx-sdk test`, add its emulator and a runner in `src/test.py`, and document it in `docs/targets/<id>.md`
-   with the level of proof: build, emulator or device.
-
-A target must not carry the manufacturer's firmware, code or tables. Pull requests are welcome.
 
 ## License
 
