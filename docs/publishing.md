@@ -2,7 +2,7 @@
 
 ```sh
 vfx-sdk preview soft-drive                   # listen first: what you heard is what the listing plays
-vfx-sdk login                                # once per computer, for 30 days
+vfx-sdk login                                # once per computer
 vfx-sdk publish soft-drive --description "..." --price 0 --license MIT
 vfx-sdk status
 ```
@@ -14,29 +14,28 @@ administrator tests it and approves or refuses it. The marketplace distributes t
 way). `--tested-on-device` records that you heard this build on the pedal; without it the submission says it was not.
 `publication.json`, written in the effect folder, keeps the listing: commit it with the effect.
 
-## What this tool may do in your name
+## Signing in
 
-You never give the SDK your password or your sign-in. `login` works like this:
+`vfx-sdk login` opens the marketplace in your browser; you sign in there and confirm. The page hands your sign-in to the
+tool on your own computer (`127.0.0.1`): you type no password in the terminal and copy no token. Over SSH, forward a port
+and use it: `ssh -L 8765:127.0.0.1:8765 host`, then `vfx-sdk login --port 8765 --no-browser`.
 
-1. the SDK creates an **identity of its own**, anonymous, which on its own can do nothing;
-2. you open the address it shows, sign in to the marketplace **in your browser**, type the code from your terminal and
-   authorize it;
-3. for 30 days that identity may **send effects for review in your name, and withdraw a pending one**. Nothing else.
+**Know what is kept.** It is a full sign-in of your account, with the same access you have, in
+`~/.config/tonefx-vfx/credentials.json` (readable only by your user).
 
-It cannot use your credits, buy, download a `.vfx`, take an effect off the shelf, change your account or publish for
-anybody else, even if your account is an administrator's. The marketplace's security rules enforce this, not this code.
-
-- **Revoke** with `vfx-sdk logout`, or on `https://tonefx-marketplace.web.app/#/authorize-agent`.
-- **Never authorize a link or a code somebody sent you.** Only the one your own `vfx-sdk login` just printed.
-- The identity is kept in `~/.config/tonefx-vfx/credentials.json` (readable only by you). Code you build and run (an
-  effect from somebody else) could read it, and with it send submissions in your name until you revoke it.
+- Code you build and run, such as an effect written by somebody else, runs as your user and **could read that file**.
+  Build only what you trust, and run `vfx-sdk logout` when you are done.
+- Publish with a creator account, **not an administrator's**.
+- `logout` deletes the file. It cannot cancel a copy somebody already took: for that, change the account's password, or
+  ask the marketplace's administrator to disable the account.
+- **Confirm the sign-in page only when you have just run `vfx-sdk login` yourself.**
 - The Firebase configuration inside the SDK is the public one of the website; it grants nothing. No key of the
   marketplace is in this repository (a test checks).
 
 ## Automation
 
-An account dedicated to an automation, with only `publish`, may be used with `VFX_SDK_REFRESH_TOKEN`. That token is a
-full sign-in of that account: keep it in your CI's secrets, never in a file of the repository.
+An account dedicated to an automation, with only `publish`, may be used with `VFX_SDK_REFRESH_TOKEN` in place of
+`login`: keep it in your CI's secrets, never in a file of the repository.
 
 ## Testing against the emulators
 

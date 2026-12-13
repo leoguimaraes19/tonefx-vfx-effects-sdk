@@ -3,9 +3,8 @@
 web pages send. firestore.rules and storage.rules decide what is allowed; nothing here is trusted by anybody.
 
 Security: the values below are the PUBLIC web configuration of the project (every visitor of the site gets them); on
-their own they allow nothing. This SDK holds no key of the marketplace and never receives a person's password or login:
-it has an identity of its own, anonymous, which can only do something after that person authorizes it in the browser
-(login.py), and then only send effects for review in their name.
+their own they allow nothing. This SDK holds no key of the marketplace and never receives a password: it uses the
+sign-in of the person who publishes, which they hand over in their browser (login.py).
 
 For tests, VFX_SDK_EMULATOR=1 points everything to the local Firebase emulators
 (VFX_SDK_EMULATOR_PORTS="auth,firestore,storage", default 9099,8080,9199; VFX_SDK_PROJECT; VFX_SDK_SITE).
@@ -57,15 +56,6 @@ def request(url, data=None, kind='application/json', headers=None, method=None, 
     return body if raw else json.loads(body or b'{}')
 
 
-def anonymous_account(settings):
-    """a new identity with no power of its own -> (uid, refresh token)"""
-    try:
-        r = request('%s/accounts:signUp?key=%s' % (settings.auth, settings.api_key), b'{"returnSecureToken": true}')
-    except urllib.error.HTTPError as e:
-        raise SdkError('the marketplace did not give this tool an identity (%d): anonymous sign-in may be turned off' % e.code)
-    return r['localId'], r['refreshToken']
-
-
 class Firebase:
     def __init__(self, settings, refresh_token):
         self.s = settings
@@ -105,12 +95,6 @@ class Firebase:
                 w['updateMask'] = {'fieldPaths': only}
             out.append(w)
         self.call(self.s.firestore + self.docs + ':commit', json.dumps({'writes': out}).encode())
-
-    def delete(self, path):
-        self.call(self.s.firestore + self.docs + '/' + path, method='DELETE')
-
-    def delete_account(self):
-        request('%s/accounts:delete?key=%s' % (self.s.auth, self.s.api_key), json.dumps({'idToken': self.token}).encode())
 
     def upload(self, path, data, kind):
         """a new file only (storage.rules): one already there from an earlier try must hold the same bytes"""
@@ -191,7 +175,7 @@ def withdraw(fb, owner, sid):
     fb.commit(*writes)
 
 
-def submit(fb, owner, author, meta, data, agent=None, dry=False):
+def submit(fb, owner, author, meta, data, dry=False):
     """one package (meta, {file name: bytes}) into the review queue of `owner` -> what was done, in words"""
     pubid, files = meta['pubId'], meta['files']
     mine = submissions(fb, owner, pubid)
@@ -216,7 +200,5 @@ def submit(fb, owner, author, meta, data, agent=None, dry=False):
         if files.get(key):
             fb.upload('submissions/%s/%s/%s' % (owner, sid, files[key]), data[files[key]], kind)
     doc = dict(meta, id=sid, version=version, status='pending', reason=None, authorId=owner, authorName=author, createdAt=now())
-    if agent:
-        doc['agent'] = agent
     fb.commit(('submissions/' + sid, doc, None), ('quota/' + owner, {'pending': pending_of(fb, owner) + 1, 'last': sid}, None))
     return 'sent version %d for review' % version

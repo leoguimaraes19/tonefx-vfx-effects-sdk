@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: MIT
-"""Authorizing this tool to publish for a person, and using that authorization.
+"""Signing this tool in with the person's marketplace account, and using that sign-in.
 
-The tool creates an anonymous identity of its own (it can do nothing), and the person, signed in on the marketplace in
-their browser, authorizes that identity: agents/<uid> = {owner, expiresAt}. No password, no token of theirs ever comes
-here. What is stored on this computer is the tool's own identity, in credentials.json (only the user reads it).
+`login` listens on 127.0.0.1, opens the marketplace in the browser with the port and a one-time `state`, and the person
+signs in there and confirms. The page posts their refresh token to this computer; no password is typed here and nobody
+copies a token. It is a FULL sign-in of that account (the same access the person has), kept in credentials.json, which
+only the user reads; `logout` deletes it.
 """
-import datetime
-import hashlib
+import hmac
 import json
 import os
+import secrets
 import time
-import urllib.error
+import urllib.parse
 import webbrowser
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from . import SdkError
-from .marketplace import ACCESS_HELP, Firebase, Settings, anonymous_account
+from .marketplace import Firebase, Settings
 
-EXPIRED = 'not authorized (or the authorization expired or was revoked): run "vfx-sdk login"'
+NOT_IN = 'not signed in: run "vfx-sdk login"'
+MAX_BODY = 8192
 
 
 def config_dir():
@@ -44,104 +47,94 @@ def save(data):
         json.dump(data, f)
 
 
-def code_of(uid):
-    """what the person types on the page; the page computes the same from the uid (cloud/AuthorizeAgent.tsx)"""
-    h = hashlib.sha256(uid.encode()).hexdigest()[:8].upper()
-    return h[:4] + '-' + h[4:]
-
-
-def _expired(grant):
-    text = str(grant.get('expiresAt', '')).replace('Z', '+00:00')
-    try:
-        head, zone = text[:19], text[19:]
-        at = datetime.datetime.fromisoformat(head + (zone[zone.find('+'):] if '+' in zone else '+00:00'))
-    except ValueError:
-        return True
-    return at <= datetime.datetime.now(datetime.timezone.utc)
-
-
-def _grant(fb):
-    try:
-        grant = fb.get('agents/' + fb.uid)
-    except urllib.error.HTTPError as e:
-        raise SdkError('the marketplace refused to say whether this tool is authorized (%d)' % e.code)
-    return grant if grant and not _expired(grant) else None
-
-
 class Session:
-    def __init__(self, fb, owner, name, agent, expires=None):
-        self.fb, self.owner, self.name, self.agent, self.expires = fb, owner, name, agent, expires
+    def __init__(self, fb, name, publish):
+        self.fb, self.owner, self.name, self.publish = fb, fb.uid, name, publish
 
     def as_dict(self):
-        return {'owner': self.owner, 'name': self.name, 'agent': self.agent, 'expiresAt': self.expires}
+        return {'owner': self.owner, 'name': self.name, 'canPublish': self.publish}
+
+
+def _session(fb):
+    profile = fb.get('users/' + fb.uid) or {}
+    access = fb.get('access/' + fb.uid) or {}
+    return Session(fb, (profile.get('name') or 'Criador')[:60], 'publish' in access.get('features', []))
 
 
 def session():
-    """-> who publishes. VFX_SDK_REFRESH_TOKEN (an account of an automation that only has `publish`) comes first"""
+    """-> who publishes. VFX_SDK_REFRESH_TOKEN (an account of an automation) comes before the saved sign-in"""
     settings = Settings()
     token = os.environ.get('VFX_SDK_REFRESH_TOKEN')
-    if token:
-        fb = Firebase(settings, token)
-        profile = fb.get('users/' + fb.uid) or {}
-        return Session(fb, fb.uid, (profile.get('name') or 'ToneFX')[:60], None)
-    saved = load(settings)
-    if not saved:
-        raise SdkError(EXPIRED)
-    fb = Firebase(settings, saved['refresh_token'])
-    grant = _grant(fb)
-    if not grant:
-        raise SdkError(EXPIRED)
-    return Session(fb, grant['owner'], grant.get('ownerName') or 'Criador', fb.uid, grant.get('expiresAt'))
+    if not token:
+        saved = load(settings)
+        if not saved:
+            raise SdkError(NOT_IN)
+        token = saved['refresh_token']
+    return _session(Firebase(settings, token))
 
 
-def start():
-    """the tool's identity (kept if it has one) -> (Firebase, {'url', 'code'} the person needs)"""
-    settings = Settings()
-    saved = load(settings)
-    fb = None
-    if saved:
+class _Callback(BaseHTTPRequestHandler):
+    """the one request the marketplace page sends: a form post with `state` and `token`"""
+    timeout = 10                                        # a connection that says nothing does not hold the login
+
+    def do_POST(self):
+        server = self.server
         try:
-            fb = Firebase(settings, saved['refresh_token'])
-        except SdkError:
-            fb = None
-    if fb is None:
-        _, token = anonymous_account(settings)
-        fb = Firebase(settings, token)
-        save({'project': settings.project, 'refresh_token': token})
-    return fb, {'url': '%s/#/authorize-agent?agent=%s' % (settings.site, fb.uid), 'code': code_of(fb.uid)}
+            length = int(self.headers.get('Content-Length', '0'))
+        except ValueError:
+            length = 0
+        if self.path != '/callback' or not 0 < length <= MAX_BODY or self.headers.get('Origin') != server.origin:
+            return self.answer(403, 'Pedido recusado.')
+        form = urllib.parse.parse_qs(self.rfile.read(length).decode('ascii', 'replace'))
+        if not hmac.compare_digest(form.get('state', [''])[0].encode(), server.state.encode()):
+            return self.answer(403, 'Pedido recusado: este link não é o do login em andamento.')
+        server.token = form.get('token', [''])[0] or None
+        self.answer(200 if server.token else 400, 'Pronto. Volte ao terminal.' if server.token else 'Faltou o login.')
+
+    def answer(self, status, text):
+        body = ('<!DOCTYPE html><meta charset="utf-8"><title>vfx-sdk</title><p>%s</p>' % text).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
 
 
-def login(say, wait=600, open_browser=True):
-    """-> (Session or None when `wait` is 0, {'url', 'code'})"""
-    fb, ask = start()
-    if _grant(fb):
-        return session(), ask
-    say('To authorize this tool, open\n\n    %(url)s\n\nsign in, and type the code   %(code)s\n' % ask)
-    if open_browser:
-        webbrowser.open(ask['url'])
-    if not wait:
-        return None, ask
-    end = time.monotonic() + wait
-    while time.monotonic() < end:
-        time.sleep(3)
-        if _grant(fb):
-            return session(), ask
-    raise SdkError('no authorization yet. The same code stays valid: authorize and run "vfx-sdk whoami". '
-                   'If the page offers no button, the account needs publishing access: ' + ACCESS_HELP)
+def login(say, wait=600, open_browser=True, port=0):
+    """-> the Session. Blocks until the person confirms on the page, at most `wait` seconds"""
+    settings = Settings()
+    try:
+        server = HTTPServer(('127.0.0.1', port), _Callback)
+    except OSError as e:
+        raise SdkError('cannot listen on 127.0.0.1:%d: %s' % (port, e))
+    with server:
+        origin = urllib.parse.urlsplit(settings.site)
+        server.origin = '%s://%s' % (origin.scheme, origin.netloc)
+        server.state, server.token = secrets.token_urlsafe(24), None
+        url = '%s/#/cli-login?port=%d&state=%s' % (settings.site, server.server_address[1], server.state)
+        say('To sign in, open this address on this computer, sign in and confirm:\n\n    %s\n' % url)
+        if open_browser:
+            webbrowser.open(url)
+        end = time.monotonic() + wait
+        while server.token is None:
+            left = end - time.monotonic()
+            if left <= 0:
+                raise SdkError('nobody confirmed the sign-in in time: run "vfx-sdk login" again')
+            server.timeout = min(left, 1.0)
+            server.handle_request()
+    fb = Firebase(settings, server.token)               # it must be a sign-in the marketplace accepts
+    found = _session(fb)
+    save({'project': settings.project, 'refresh_token': server.token})
+    return found
 
 
 def logout():
-    """revoke this tool's authorization and forget its identity -> True when there was one"""
-    settings = Settings()
-    saved = load(settings)
-    if not saved:
-        return False
+    """forget the sign-in kept on this computer -> True when there was one"""
     try:
-        fb = Firebase(settings, saved['refresh_token'])
-        if fb.get('agents/' + fb.uid):
-            fb.delete('agents/' + fb.uid)
-        fb.delete_account()
-    except (SdkError, urllib.error.HTTPError):
-        pass                                     # the local identity goes either way; the person can revoke on the site
-    os.remove(_path())
+        os.remove(_path())
+    except FileNotFoundError:
+        return False
     return True

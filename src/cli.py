@@ -183,24 +183,21 @@ def cmd_login(a):
 
     def say(text):
         print(text, file=sys.stderr, flush=True)
-    session, ask = login.login(say, 0 if a.no_wait else a.wait, not a.no_browser)
-    if session is None:
-        return dict(ask, ok=True, authorized=False), 'after authorizing, check with "vfx-sdk whoami"'
-    return {'ok': True, 'authorized': True, **session.as_dict()}, 'authorized: publishing as %s until %s' % (
-        session.name, str(session.expires)[:10])
+    s = login.login(say, a.wait, not a.no_browser, a.port)
+    return {'ok': True, **s.as_dict()}, 'signed in: publishing as %s%s' % (
+        s.name, '' if s.publish else ' (this account cannot publish yet: ask for access on the marketplace)')
 
 
 def cmd_whoami(a):
     from . import login
     s = login.session()
-    return {'ok': True, **s.as_dict()}, 'publishing as %s%s' % (
-        s.name, ' until %s' % str(s.expires)[:10] if s.expires else ' (automation account)')
+    return {'ok': True, **s.as_dict()}, 'signed in as %s%s' % (s.name, '' if s.publish else ' (cannot publish yet)')
 
 
 def cmd_logout(a):
     from . import login
     had = login.logout()
-    return {'ok': True, 'revoked': had}, 'authorization revoked' if had else 'there was no authorization'
+    return {'ok': True, 'removed': had}, 'signed out of this computer' if had else 'there was no sign-in'
 
 
 def cmd_publish(a):
@@ -213,16 +210,18 @@ def cmd_publish(a):
                               description=a.description, price=a.price, license=a.license)
     summary = {k: meta[k] for k in ('pubId', 'name', 'slot', 'fxid', 'description', 'price', 'license', 'dsp', 'flags')}
     session = login.session()
+    if not session.publish:
+        raise SdkError('this account cannot publish yet: it needs publishing access (%s)' % marketplace.ACCESS_HELP)
     shown = ('%(name)s (%(slot)s), price %(price)s, source %(src)s\n  "%(description)s"\n  as %(who)s%(flags)s' % dict(
         summary, src=meta['license'] or 'private', who=session.name,
         flags=''.join('\n  flag: ' + f for f in meta['flags'])))
     if a.dry_run:
-        done = marketplace.submit(session.fb, session.owner, session.name, meta, data, session.agent, dry=True)
+        done = marketplace.submit(session.fb, session.owner, session.name, meta, data, dry=True)
     else:
         print(shown, file=sys.stderr)
         _confirm(a, 'Send this effect for review on the marketplace, in the name of %s?' % session.name)
         try:
-            done = marketplace.submit(session.fb, session.owner, session.name, meta, data, session.agent)
+            done = marketplace.submit(session.fb, session.owner, session.name, meta, data)
         except urllib.error.HTTPError as e:
             raise SdkError('the marketplace refused it (%d): the account needs publishing access (%s), has 10 submissions '
                            'waiting already, or this effect belongs to another account' % (e.code, marketplace.ACCESS_HELP))
@@ -291,12 +290,12 @@ def parser():
     p.add_argument('--target', default='gp150', choices=('gp150', 'pocketmaster'))
     p.add_argument('--yes', action='store_true', help='the person confirmed the write')
     p.add_argument('--overwrite', action='store_true', help='the person confirmed replacing what the slot holds')
-    p = command('login', cmd_login, 'authorize this tool to publish in your name (in the browser)')
-    p.add_argument('--no-wait', action='store_true', help='print the address and the code and return')
-    p.add_argument('--wait', type=int, default=600)
+    p = command('login', cmd_login, 'sign in with your marketplace account (in the browser)')
+    p.add_argument('--wait', type=int, default=600, help='seconds to wait for the confirmation')
     p.add_argument('--no-browser', action='store_true')
-    command('whoami', cmd_whoami, 'in whose name this tool publishes')
-    command('logout', cmd_logout, 'revoke the authorization')
+    p.add_argument('--port', type=int, default=0, help='the local port (for an SSH tunnel)')
+    command('whoami', cmd_whoami, 'the account this tool publishes with')
+    command('logout', cmd_logout, 'sign out of this computer')
     p = command('publish', cmd_publish, 'send an effect for review on the marketplace (asks first)')
     p.add_argument('effect')
     p.add_argument('--description')

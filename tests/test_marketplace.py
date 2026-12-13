@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """login -> preview -> publish -> status -> withdraw -> logout against the local Firebase emulators, loaded with the
 marketplace's own rules. Skipped unless they run (auth, firestore, storage, project demo-fxstudio) and
-VFX_SDK_EMULATOR=1; see docs/publishing.md. What the authorization page writes is written here the same way."""
+VFX_SDK_EMULATOR=1; see docs/publishing.md. The form post of the sign-in page is sent here the same way."""
 import json
 import os
 import urllib.request
@@ -24,27 +24,41 @@ def env(tmp_path, monkeypatch):
 
 
 def person(s, features):
-    """an account of the emulator with these features -> (uid, ID token)"""
+    """an account of the emulator with these features -> (uid, refresh token)"""
     from tonefx_vfx import marketplace
     body = {'email': uuid.uuid4().hex + '@x.com', 'password': 'secret123', 'returnSecureToken': True}
     r = marketplace.request('%s/accounts:signUp?key=x' % s.auth, json.dumps(body).encode())
     url = '%sprojects/%s/databases/(default)/documents/access/%s' % (s.firestore, PROJECT, r['localId'])
     fields = {'features': marketplace.encode(features)}
     marketplace.request(url, json.dumps({'fields': fields}).encode(), headers={'Authorization': 'Bearer owner'}, method='PATCH')
-    return r['localId'], r['idToken']
+    return r['localId'], r['refreshToken']
 
 
-def authorize(s, uid, token, agent):
-    """the write of cloud/AuthorizeAgent.tsx, with the person's own token"""
-    import datetime
-    from tonefx_vfx import marketplace
-    name = 'projects/%s/databases/(default)/documents/agents/%s' % (PROJECT, agent)
-    expires = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=30)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    fields = {'owner': marketplace.encode(uid), 'ownerName': marketplace.encode('Ana'), 'expiresAt': {'timestampValue': expires}}
-    write = {'update': {'name': name, 'fields': fields},
-             'updateTransforms': [{'fieldPath': 'createdAt', 'setToServerValue': 'REQUEST_TIME'}]}
-    marketplace.request('%sprojects/%s/databases/(default)/documents:commit' % (s.firestore, PROJECT),
-                        json.dumps({'writes': [write]}).encode(), headers={'Authorization': 'Bearer ' + token})
+def press_confirm(s, ask_url, token, origin=None, state=None):
+    """the form post of cloud/CliLogin.tsx -> HTTP status"""
+    import urllib.error
+    import urllib.parse
+    q = urllib.parse.parse_qs(ask_url.split('?', 1)[1])
+    form = urllib.parse.urlencode({'state': state or q['state'][0], 'token': token}).encode()
+    head = {'Origin': origin or s.site, 'Content-Type': 'application/x-www-form-urlencoded'}
+    req = urllib.request.Request('http://127.0.0.1:%s/callback' % q['port'][0], data=form, headers=head)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def browser(monkeypatch, s, token, statuses):
+    """stands for the person's browser: a forged post from another site and one with another state first"""
+    import threading
+    import webbrowser
+
+    def click(url):
+        statuses.append(press_confirm(s, url, token, origin='https://evil.example'))
+        statuses.append(press_confirm(s, url, token, state='x' * 32))
+        statuses.append(press_confirm(s, url, token))
+    monkeypatch.setattr(webbrowser, 'open', lambda url: threading.Thread(target=click, args=(url,)).start())
 
 
 def run(capsys, *args):
@@ -61,15 +75,14 @@ def test_publish_flow(env, tmp_path, monkeypatch, capsys):
 
     code, out = run(capsys, 'whoami')
     assert code == 1 and 'vfx-sdk login' in out['error']
-    code, ask = run(capsys, 'login', '--no-wait', '--no-browser')
-    assert code == 0 and not ask['authorized']
-    agent = ask['url'].split('agent=')[1]
-    assert run(capsys, 'whoami')[0] == 1                      # an identity alone is nothing
-    authorize(env, uid, token, agent)
-    code, me = run(capsys, 'whoami')
-    assert code == 0 and me['owner'] == uid and me['agent'] == agent
+    statuses = []
+    browser(monkeypatch, env, token, statuses)
+    code, me = run(capsys, 'login', '--wait', '30')
+    assert code == 0 and me['owner'] == uid and me['canPublish'], me
+    assert statuses == [403, 403, 200]
     saved = tmp_path / 'config' / 'credentials.json'
     assert os.name == 'nt' or saved.stat().st_mode & 0o77 == 0
+    assert run(capsys, 'whoami')[1]['owner'] == uid
 
     what = ['publish', 'my-drive', '--description', 'A soft overdrive for testing.', '--price', '0', '--license', 'MIT']
     code, out = run(capsys, *what)
@@ -95,17 +108,26 @@ def test_publish_flow(env, tmp_path, monkeypatch, capsys):
     code, out = run(capsys, *what, '--yes')
     assert code == 1 and 'changed since the preview' in out['error']
 
-    assert run(capsys, 'logout')[1]['revoked']
+    assert run(capsys, 'logout')[1]['removed']
     assert not saved.exists() and run(capsys, 'status')[0] == 1
 
 
-def test_without_publish_access_the_page_cannot_authorize(env):
-    import urllib.error
-    from tonefx_vfx import login
-    uid, token = person(env, [])
-    fb, _ = login.start()
-    with pytest.raises(urllib.error.HTTPError):
-        authorize(env, uid, token, fb.uid)
+def test_without_publish_access_nothing_is_sent(env, tmp_path, monkeypatch, capsys):
+    _, token = person(env, [])
+    run(capsys, 'init', str(tmp_path / 'ws'))
+    monkeypatch.chdir(tmp_path / 'ws')
+    run(capsys, 'new', 'my-drive', '--template', 'drive')
+    browser(monkeypatch, env, token, [])
+    code, me = run(capsys, 'login', '--wait', '30')
+    assert code == 0 and not me['canPublish']
+    assert run(capsys, 'preview', 'my-drive')[0] == 0
+    code, out = run(capsys, 'publish', 'my-drive', '--description', 'A soft overdrive for testing.', '--yes')
+    assert code == 1 and 'publishing access' in out['error'], out
+
+
+def test_login_gives_up(env, capsys):
+    code, out = run(capsys, 'login', '--wait', '1', '--no-browser')
+    assert code == 1 and 'in time' in out['error']
 
 
 def test_a_source_outside_c_files_is_refused(tmp_path):

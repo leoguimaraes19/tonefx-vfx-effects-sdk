@@ -12,7 +12,7 @@
 
 **Where it all goes:** Python packages and the Zig compiler live in the virtual environment (suggested:
 `.toolchain/venv`; in a checkout of the SDK, `python3 tools/toolchain.py` creates it). What Zig compiles once is cached in
-your user's cache (`~/.cache/zig` on Linux), shared by all your projects. The marketplace authorization is kept in
+your user's cache (`~/.cache/zig` on Linux), shared by all your projects. The marketplace sign-in is kept in
 `~/.config/tonefx-vfx/`, so it never ends up in a project folder.
 
 No ARM toolchain, no firmware image and no other repository is needed. `vfx-sdk doctor` says what is missing.
