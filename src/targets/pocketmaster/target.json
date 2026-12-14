@@ -93,7 +93,7 @@
     "packer": "pack.py"
   },
   "container": {
-    "max_bytes": 2696
+    "max_bytes": 26160
   },
   "midi": {
     "port": "Pocket Master",
