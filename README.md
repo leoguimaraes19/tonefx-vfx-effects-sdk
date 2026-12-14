@@ -63,7 +63,7 @@ vfx-sdk preview soft-drive                             # an MP3 over a guitar cl
 | Zig 0.14 | compiling, for every pedal and for this computer | installed by pip (`ziglang`); `$ZIG` overrides it |
 | unicorn | `test`, and the DSP cost of a gp150 effect | extra `[emu]` |
 | numpy, soundfile | `preview` | extra `[preview]` |
-| mido, python-rtmidi | `install` | extra `[pedal]` (Linux also needs ALSA headers) |
+| mido, python-rtmidi | `install` (not on Windows: it uses the system's MIDI) | extra `[pedal]` (Linux also needs ALSA headers) |
 
 **Where it all goes:** Python packages and the Zig compiler live in the virtual environment (suggested:
 `.toolchain/venv`; in a checkout of the SDK, `python3 tools/toolchain.py` creates it). What Zig compiles once is cached in

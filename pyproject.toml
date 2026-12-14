@@ -14,8 +14,8 @@ dependencies = ["ziglang>=0.14,<0.15"]
 [project.optional-dependencies]
 emu = ["unicorn>=2.0"]
 preview = ["numpy", "soundfile>=0.12"]
-pedal = ["mido", "python-rtmidi"]
-all = ["unicorn>=2.0", "numpy", "soundfile>=0.12", "mido", "python-rtmidi"]
+pedal = ["mido; sys_platform != 'win32'", "python-rtmidi; sys_platform != 'win32'"]   # Windows: its own MIDI
+all = ["unicorn>=2.0", "numpy", "soundfile>=0.12", "mido; sys_platform != 'win32'", "python-rtmidi; sys_platform != 'win32'"]
 test = ["pytest"]
 
 [project.scripts]

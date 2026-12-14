@@ -48,11 +48,13 @@ def cmd_doctor(a):
         add('Zig 0.14', v.startswith('0.14'), v)
     except (SdkError, OSError, urllib.error.HTTPError) as e:
         add('Zig 0.14', False, str(e))
+    pedal = [('mido', 'mido', 'pedal', 'install on a pedal'), ('python-rtmidi', 'rtmidi', 'pedal', 'install on a pedal')]
+    if sys.platform == 'win32':
+        add('MIDI', True, "install on a pedal: Windows' own, nothing to install", 'optional')
+        pedal = []
     for name, module, extra, use in (('unicorn', 'unicorn', 'emu', 'pedal emulators (test, cost of a gp150 effect)'),
                                      ('numpy', 'numpy', 'preview', 'preview'),
-                                     ('soundfile', 'soundfile', 'preview', 'preview'),
-                                     ('mido', 'mido', 'pedal', 'install on a pedal'),
-                                     ('python-rtmidi', 'rtmidi', 'pedal', 'install on a pedal')):
+                                     ('soundfile', 'soundfile', 'preview', 'preview'), *pedal):
         ok = _has(module)
         add(name, ok, use if ok else '%s: %s' % (use, INSTALL % extra), 'optional')
     for name, profile in builds.targets().items():
