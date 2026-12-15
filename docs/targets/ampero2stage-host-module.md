@@ -115,14 +115,18 @@ Already in the SDK branch (`ampero2stage-target`, PR #1):
   `uploadSpecialFile` network API, stored in the FlexSPI filesystem (`FileSys.c`) as a new
   "special file" type, and sent to the DSP with command `0x5100`. The ARM side must list installed
   VFX effects and accept the `0x1000`–`0x1003` commands.
-- `open`: the exact `0x5100` packet layout, the slot/region layout in `FileSys.c`, and the new
-  file-type id.
+- `analysis`: the existing per-type records are **fixed-size and small** — user IRs are 30 slots of
+  `0x2020` (8224 B) at FlexSPI base `0x5a0000`; NAM is 30 slots of `0x1f44` (8004 B). The send loop tags the
+  file type in the top byte of the slot word and copies the fixed record to the DSP. A packed `.vfx` for this
+  target is ~11–18 KB, so it does **not** fit an IR/NAM slot: VFX needs its own FileSys region with a larger
+  slot (or a multi-record transfer).
+- `open`: the exact `0x5100` wire framing, the new file-type id, and the VFX region's slot size.
 
 ## 6. Open items before anything runs on the pedal
 
 | Item | State |
 |------|-------|
-| CCES compiler license (to build the effect at all) | `open` |
+| CCES compiler license (to build the effect at all) | done — `cc21k` 9.1.0 builds all five templates |
 | SHARC part number (21584 vs other 2158x) | `assumed` |
 | Sample rate / block size | `assumed` |
 | Descriptor words 4–7 (filled at runtime) | `open` — needs device/emulator trace |
