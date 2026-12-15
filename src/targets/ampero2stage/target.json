@@ -12,7 +12,6 @@
       "-double-size-32",
       "-O",
       "-Ov100",
-      "-no-builtin",
       "-c99"
     ]
   },
@@ -23,7 +22,7 @@
   "params": {
     "max": 15
   },
-  "provides": [],
+  "provides": ["__lib_fdiv"],
   "reserved": 0,
   "blocks": {
     "gate":   {"menu": "DYN",  "memory": {"fast": 32768, "large": 1048576}},

@@ -16,14 +16,17 @@ Add `"ampero2stage": {}` to a manifest's `targets` to try it.
 **Toolchain:** Zig cannot build for SHARC. The packer uses `cc21k` from Analog Devices CrossCore Embedded Studio
 (CCES), which is not part of this SDK and has its own licence. Set `CCES_ROOT` to the folder that holds `cc21k`
 (or `CCES_CC21K` to the program, or put it on `PATH`). Without it the target reports `FAIL` with that message; other
-targets still build. The flags in `target.json` (`-proc ADSP-21584`, `-char-size-8`, `-double-size-32`) have **not**
-been run: the exact part of the pedal is not confirmed, only its SHARC+ core.
+targets still build. The flags in `target.json` (`-proc ADSP-21584`, `-char-size-8`, `-double-size-32`) now build
+with `cc21k` 9.1.0; `-proc ADSP-21584` is assumed (only the SHARC+ core is confirmed, not the exact part).
 
-The packer refuses a module that calls anything outside itself (a library routine the compiler may emit, such as a
-software division), since the loader links nothing else in.
+The packer refuses a module that calls anything outside itself, since the loader links nothing else in — **except**
+the runtime helpers listed in `target.json` `provides`, which the host resolves against the firmware's Analog Devices
+runtime. The compiler emits one of these for float division (`__lib_fdiv`); the starter templates divide, so this
+entry is what lets them pack. Add a helper here only when it is one the firmware actually provides.
 
-**Proof: none.** Not built with CCES, no emulator, nothing on a pedal. The unit tests check the profile, the record
-layout and the refusals, with synthetic objects.
+**Proof: build only.** The target compiles a real effect with `cc21k` and packs a `.vfx` (verified with the `blank`
+template); no emulator, nothing on a pedal. The unit tests check the profile, the record layout and the refusals with
+synthetic objects (6 passed).
 
 ## What the firmware still needs
 

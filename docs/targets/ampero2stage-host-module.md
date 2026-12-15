@@ -104,6 +104,10 @@ Already in the SDK branch (`ampero2stage-target`, PR #1):
 - State size and work-buffer size declared in the header, so `host_init` can allocate them.
 - Position-independent code, or relocations the host can apply at its chosen load address.
 - `Process(state, in, out, nframes)` signature with float buffers at the host's rate.
+- Runtime helpers the compiler emits but the effect does not contain (listed in `target.json` `provides`, e.g.
+  `__lib_fdiv` for float division): the host resolves these against the firmware's Analog Devices runtime at load
+  time. A real build confirmed `__lib_fdiv` is the one the starter templates need; the packer rejects any other
+  unresolved symbol.
 
 ## 5. Transport (`analysis` + `open`)
 

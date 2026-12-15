@@ -19,6 +19,7 @@ layout, all little-endian:
 String fields are offsets into the strings that end the metadata. The objects must not call anything outside
 themselves: the effect, this adapter and the runtime of the specification are the whole module.
 """
+import json
 import os
 import shutil
 import struct
@@ -81,14 +82,26 @@ def elf_symbols(data):
     return defined, undefined
 
 
+def _provided():
+    """runtime symbols the firmware host resolves (target.json "provides"), e.g. the SHARC runtime
+    helper the compiler emits for float division. The DSP firmware links the Analog Devices runtime,
+    so these exist there; the host loader binds them when it loads an effect."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'target.json')
+    with open(path, encoding='utf-8') as f:
+        return set(json.load(f).get('provides', []))
+
+
 def check_closed(objects):
-    """ValueError unless every symbol an object uses is defined by one of them, and Init and Process exist"""
+    """ValueError unless every symbol an object uses is defined by one of them or provided by the host,
+    and Init and Process exist"""
     defined, used = set(), set()
     for data in objects:
         d, u = elf_symbols(data)
         defined |= d
         used |= u
-    outside = sorted(used - defined)
+    base = lambda n: n[:-1] if n.endswith('.') else n       # the SHARC compilers may decorate C names
+    provided = _provided()
+    outside = sorted(n for n in (used - defined) if base(n) not in provided)
     if outside:
         raise ValueError('the effect calls what the module does not contain (a library?): %s' % ', '.join(outside))
     for fn in ('Init', 'Process'):                      # the SHARC compilers may decorate C names
