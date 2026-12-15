@@ -39,3 +39,7 @@ From the analysis of firmware V1.7.0 (reading the image only):
 - the USB MIDI port name (`Ampero II Stage` in `target.json`) is a guess.
 
 Until the loader exists, there is no address and no firmware byte in this repository.
+
+## See also
+
+- [VFX host module — specification (draft)](ampero2stage-host-module.md): how an effect built with this target would run on the pedal via a firmware host module (SHARC+ module ABI, `[init, reset, process]`, transport).
