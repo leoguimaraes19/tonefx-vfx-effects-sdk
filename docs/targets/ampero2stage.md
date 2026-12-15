@@ -24,9 +24,10 @@ the runtime helpers listed in `target.json` `provides`, which the host resolves 
 runtime. The compiler emits one of these for float division (`__lib_fdiv`); the starter templates divide, so this
 entry is what lets them pack. Add a helper here only when it is one the firmware actually provides.
 
-**Proof: build only.** The target compiles a real effect with `cc21k` and packs a `.vfx` (verified with the `blank`
-template); no emulator, nothing on a pedal. The unit tests check the profile, the record layout and the refusals with
-synthetic objects (6 passed).
+**Proof: build only.** The target compiles with `cc21k` and packs a `.vfx` for all five starter templates — `blank`,
+`gain`, `drive`, `tremolo` and `delay` — each landing in its block (FREQ, DRV, MOD, DLY); the `delay` one also
+exercises the DDR work-buffer path. No emulator, nothing on a pedal. The unit tests check the profile, the record
+layout and the refusals with synthetic objects (6 passed).
 
 ## What the firmware still needs
 
