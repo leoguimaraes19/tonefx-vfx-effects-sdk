@@ -23,7 +23,7 @@ Two ways to make an effect selectable on the DSP:
 2. **Host module** *(recommended)* — a single native module, registered once like any other, that at
    runtime loads a VFX effect (code + parameters) from a user **slot** and calls the effect's entry
    points. The effect itself is user data delivered through the existing file-install channel
-   (IR / NAM / ToneCatch style, DSP command `0x5100`), so no reflash and no container checksum is
+   (IR / NAM / ToneCatch style; exact DSP opcode unverified — see note in section 5), so no reflash and no container checksum is
    needed for each effect. This matches the VFX spec slot model (`0x1000`–`0x1003`).
 
 The rest of this document specifies option 2.
@@ -113,14 +113,16 @@ Already in the SDK branch (`ampero2stage-target`, PR #1):
 
 - The effect reaches the DSP the same way IR/NAM/ToneCatch do: uploaded over USB / the
   `uploadSpecialFile` network API, stored in the FlexSPI filesystem (`FileSys.c`) as a new
-  "special file" type, and sent to the DSP with command `0x5100`. The ARM side must list installed
+  "special file" type, and handed to the DSP the same way. The ARM side must list installed
   VFX effects and accept the `0x1000`–`0x1003` commands.
 - `analysis`: the existing per-type records are **fixed-size and small** — user IRs are 30 slots of
   `0x2020` (8224 B) at FlexSPI base `0x5a0000`; NAM is 30 slots of `0x1f44` (8004 B). The send loop tags the
   file type in the top byte of the slot word and copies the fixed record to the DSP. A packed `.vfx` for this
   target is ~11–18 KB, so it does **not** fit an IR/NAM slot: VFX needs its own FileSys region with a larger
   slot (or a multi-record transfer).
-- `open`: the exact `0x5100` wire framing, the new file-type id, and the VFX region's slot size.
+- `open`: the exact Arm->DSP wire framing (the `0x5100` label is not present as a literal in the firmware; the
+  disassembled handoff is a FlexSPI NOR-flash read of a fixed record), the new file-type id, and the VFX region's
+  slot size.
 
 ## 6. Open items before anything runs on the pedal
 
@@ -131,7 +133,7 @@ Already in the SDK branch (`ampero2stage-target`, PR #1):
 | Sample rate / block size | `assumed` |
 | Descriptor words 4–7 (filled at runtime) | `open` — needs device/emulator trace |
 | Slot index field + `0x1000`–`0x1003` wire format | `open` |
-| `0x5100` packet + FileSys slot layout | `open` |
+| Arm->DSP wire framing + FileSys slot layout | `open` (no `0x5100` literal in image) |
 | Free DSP memory for effect code/state | `open` — device canary required |
 | HTFW container checksum (only if static path is ever used) | `open` — in the PC app (`app.so`) |
 
